@@ -81,6 +81,9 @@ export class GeminiLiveVoiceClient {
   private nextPlayTime = 0;
   private muted = false;
   private active = false;
+  private setupCompleted = false;
+  private pendingInitialPrompt: string | null = null;
+  private currentModel = 'gemini-3.1-flash-live-preview';
   private chunksReceived = 0;
   private lastVolumeEmit = 0;
   private isPlayingAudio = false;
@@ -94,7 +97,18 @@ export class GeminiLiveVoiceClient {
     callbacks: GeminiLiveCallbacks;
   }): Promise<void> {
     const { apiKey = '', systemInstruction, voiceName = 'Aoede', callbacks, initialPrompt } = options;
-    const model = options.model || 'gemini-3.1-flash-live-preview';
+    const VALID_LIVE_MODELS = [
+      'gemini-3.1-flash-live-preview',
+      'gemini-2.5-flash-native-audio-latest',
+      'gemini-3.8-live',
+      'gemini-4-live',
+    ];
+    const model =
+      options.model && VALID_LIVE_MODELS.includes(options.model)
+        ? options.model
+        : 'gemini-3.1-flash-live-preview';
+    this.currentModel = model;
+    this.pendingInitialPrompt = initialPrompt || null;
 
     // Unlock AudioContext immediately inside user gesture
     try {
@@ -109,6 +123,7 @@ export class GeminiLiveVoiceClient {
 
     this.chunksReceived = 0;
     this.isPlayingAudio = false;
+    this.setupCompleted = false;
     callbacks.onStatusChange('connecting', 'Meminta izin mikrofon...');
 
     try {
@@ -151,15 +166,15 @@ export class GeminiLiveVoiceClient {
         });
       }
       this.active = true;
+      const supportsThinkingBudget =
+        model.includes('2.5') || model.includes('3.1');
 
       this.session = await ai.live.connect({
         model,
         config: {
           responseModalities: [Modality.AUDIO],
           systemInstruction,
-          thinkingConfig: {
-            thinkingBudget: 0,
-          },
+          ...(supportsThinkingBudget ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
           realtimeInputConfig: {
             automaticActivityDetection: {
               endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_HIGH,
@@ -179,12 +194,21 @@ export class GeminiLiveVoiceClient {
         callbacks: {
           onopen: () => {
             if (!this.active) return;
-            callbacks.onStatusChange('connected', 'Tersambung — Silakan bicara');
-            this.startMicCapture(callbacks).catch(() => {});
+            callbacks.onStatusChange('connecting', 'Menyiapkan konfigurasi audio...');
           },
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           onmessage: (msg: any) => {
             if (!this.active) return;
+
+            // Wait for server setupComplete BEFORE streaming mic audio or sending initial prompt!
+            if (msg?.setupComplete && !this.setupCompleted) {
+              this.setupCompleted = true;
+              callbacks.onStatusChange('connected', 'Tersambung — Silakan bicara');
+              this.startMicCapture(callbacks).catch(() => {});
+              this.flushInitialPrompt();
+              return;
+            }
+
             const serverContent = msg?.serverContent;
             if (!serverContent) return;
 
@@ -231,12 +255,7 @@ export class GeminiLiveVoiceClient {
         },
       });
 
-      if (initialPrompt && this.session) {
-        this.session.sendClientContent({
-          turns: [{ role: 'user', parts: [{ text: initialPrompt }] }],
-          turnComplete: true,
-        });
-      }
+      this.flushInitialPrompt();
     } catch (err) {
       const msg =
         err instanceof Error
@@ -245,6 +264,24 @@ export class GeminiLiveVoiceClient {
       callbacks.onError(msg);
       callbacks.onStatusChange('error');
       this.cleanup();
+    }
+  }
+
+  private flushInitialPrompt(): void {
+    if (!this.active || !this.setupCompleted || !this.session || !this.pendingInitialPrompt) return;
+    const text = this.pendingInitialPrompt;
+    this.pendingInitialPrompt = null;
+    try {
+      if (this.currentModel.includes('2.5')) {
+        this.session.sendClientContent({
+          turns: [{ role: 'user', parts: [{ text }] }],
+          turnComplete: true,
+        });
+      } else {
+        this.session.sendRealtimeInput({ text });
+      }
+    } catch {
+      // ignore
     }
   }
 
@@ -260,7 +297,7 @@ export class GeminiLiveVoiceClient {
   }
 
   private sendPcmChunk(pcmBuffer: ArrayBuffer): void {
-    if (!this.active || !this.session || this.muted) return;
+    if (!this.active || !this.setupCompleted || !this.session || this.muted) return;
     const base64 = arrayBufferToBase64(pcmBuffer);
     try {
       this.session.sendRealtimeInput({
@@ -419,6 +456,7 @@ export class GeminiLiveVoiceClient {
 
   private cleanup(): void {
     this.active = false;
+    this.setupCompleted = false;
     this.isPlayingAudio = false;
     this.stopScheduledAudio();
     if (this.workletNode) {

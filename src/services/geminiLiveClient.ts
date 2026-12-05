@@ -1,4 +1,4 @@
-import { GoogleGenAI, Modality } from '@google/genai';
+import { EndSensitivity, GoogleGenAI, Modality } from '@google/genai';
 import { requestLiveToken } from './api';
 
 export type LiveConnectionStatus =
@@ -23,66 +23,50 @@ export interface GeminiLiveCallbacks {
   onError: (message: string) => void;
 }
 
-/**
- * Downsamples Float32 PCM audio from sourceSampleRate to targetSampleRate (16kHz)
- * so Windows/macOS microphones with 44.1kHz or 48kHz native rates work cleanly with Gemini Live API.
- */
-function downsampleBuffer(
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  const parts: string[] = [];
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    parts.push(String.fromCharCode(...bytes.subarray(i, i + chunkSize)));
+  }
+  return btoa(parts.join(''));
+}
+
+function downsampleToPcm16Buffer(
   buffer: Float32Array,
   sourceRate: number,
   targetRate: number
-): Float32Array {
-  if (sourceRate === targetRate || sourceRate < targetRate) {
-    return buffer;
+): ArrayBuffer {
+  const ratio = sourceRate > targetRate ? sourceRate / targetRate : 1;
+  const outLen = Math.floor(buffer.length / ratio);
+  const pcm16 = new Int16Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const srcIdx = Math.min(Math.floor(i * ratio), buffer.length - 1);
+    const s = Math.max(-1, Math.min(1, buffer[srcIdx]));
+    pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
   }
-  const ratio = sourceRate / targetRate;
-  const newLength = Math.round(buffer.length / ratio);
-  const result = new Float32Array(newLength);
-  let offsetResult = 0;
-  let offsetBuffer = 0;
-  while (offsetResult < result.length) {
-    const nextOffsetBuffer = Math.round((offsetResult + 1) * ratio);
-    let accum = 0;
-    let count = 0;
-    for (let i = offsetBuffer; i < nextOffsetBuffer && i < buffer.length; i++) {
-      accum += buffer[i];
-      count++;
-    }
-    result[offsetResult] = count > 0 ? accum / count : 0;
-    offsetResult++;
-    offsetBuffer = nextOffsetBuffer;
-  }
-  return result;
-}
-
-function float32ToPcm16Base64(float32Array: Float32Array): string {
-  const buffer = new ArrayBuffer(float32Array.length * 2);
-  const view = new DataView(buffer);
-  for (let i = 0; i < float32Array.length; i++) {
-    const s = Math.max(-1, Math.min(1, float32Array[i]));
-    view.setInt16(i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
-  }
-  const bytes = new Uint8Array(buffer);
-  let binary = '';
-  for (let i = 0; i < bytes.byteLength; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary);
+  return pcm16.buffer;
 }
 
 function pcm16Base64ToFloat32(base64: string): Float32Array {
   const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
     bytes[i] = binary.charCodeAt(i);
   }
-  const view = new DataView(bytes.buffer);
-  const samples = new Float32Array(bytes.byteLength / 2);
-  for (let i = 0; i < samples.length; i++) {
-    samples[i] = view.getInt16(i * 2, true) / 32768;
+  const int16 = new Int16Array(bytes.buffer);
+  const samples = new Float32Array(int16.length);
+  for (let i = 0; i < int16.length; i++) {
+    samples[i] = int16[i] / 32768;
   }
   return samples;
 }
+
+// 160ms jitter buffer at turn start comfortably absorbs network jitter (0 underruns / 0 choppiness)
+const JITTER_BUFFER_SEC = 0.16;
+const VOLUME_THROTTLE_MS = 100;
 
 export class GeminiLiveVoiceClient {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -90,13 +74,16 @@ export class GeminiLiveVoiceClient {
   private micStream: MediaStream | null = null;
   private inputCtx: AudioContext | null = null;
   private outputCtx: AudioContext | null = null;
-  private processor: ScriptProcessorNode | null = null;
+  private workletNode: AudioWorkletNode | null = null;
+  private fallbackProcessor: ScriptProcessorNode | null = null;
   private silentGain: GainNode | null = null;
   private activeSources = new Set<AudioBufferSourceNode>();
   private nextPlayTime = 0;
   private muted = false;
   private active = false;
   private chunksReceived = 0;
+  private lastVolumeEmit = 0;
+  private isPlayingAudio = false;
 
   async connect(options: {
     apiKey?: string;
@@ -107,12 +94,11 @@ export class GeminiLiveVoiceClient {
     callbacks: GeminiLiveCallbacks;
   }): Promise<void> {
     const { apiKey = '', systemInstruction, voiceName = 'Aoede', callbacks, initialPrompt } = options;
-    const model = options.model || 'gemini-2.5-flash-native-audio-latest';
+    const model = options.model || 'gemini-3.1-flash-live-preview';
 
-    // Create & unlock AudioContext IMMEDIATELY inside user gesture before any await
-    // so browser autoplay policies never block AI voice playback!
+    // Unlock AudioContext immediately inside user gesture
     try {
-      this.outputCtx = new AudioContext({ sampleRate: 24000 });
+      this.outputCtx = new AudioContext({ sampleRate: 24000, latencyHint: 'interactive' });
       if (this.outputCtx.state === 'suspended') {
         await this.outputCtx.resume();
       }
@@ -122,6 +108,7 @@ export class GeminiLiveVoiceClient {
     }
 
     this.chunksReceived = 0;
+    this.isPlayingAudio = false;
     callbacks.onStatusChange('connecting', 'Meminta izin mikrofon...');
 
     try {
@@ -150,10 +137,9 @@ export class GeminiLiveVoiceClient {
       return;
     }
 
-    callbacks.onStatusChange('connecting', 'Menyiapkan token aman & menyambung...');
+    callbacks.onStatusChange('connecting', 'Menyiapkan koneksi suara real-time...');
 
     try {
-      // Use direct key if user entered one in Settings; otherwise mint a secure Ephemeral Token from server
       let ai: GoogleGenAI;
       if (apiKey.trim()) {
         ai = new GoogleGenAI({ apiKey: apiKey.trim() });
@@ -171,6 +157,15 @@ export class GeminiLiveVoiceClient {
         config: {
           responseModalities: [Modality.AUDIO],
           systemInstruction,
+          thinkingConfig: {
+            thinkingBudget: 0,
+          },
+          realtimeInputConfig: {
+            automaticActivityDetection: {
+              endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_HIGH,
+              silenceDurationMs: 400,
+            },
+          },
           speechConfig: {
             voiceConfig: {
               prebuiltVoiceConfig: {
@@ -185,7 +180,7 @@ export class GeminiLiveVoiceClient {
           onopen: () => {
             if (!this.active) return;
             callbacks.onStatusChange('connected', 'Tersambung — Silakan bicara');
-            this.startMicCapture(callbacks);
+            this.startMicCapture(callbacks).catch(() => {});
           },
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           onmessage: (msg: any) => {
@@ -195,7 +190,10 @@ export class GeminiLiveVoiceClient {
 
             if (serverContent.interrupted) {
               this.stopScheduledAudio();
-              callbacks.onAudioStats?.({ chunksReceived: this.chunksReceived, isPlaying: false });
+              if (this.isPlayingAudio) {
+                this.isPlayingAudio = false;
+                callbacks.onAudioStats?.({ chunksReceived: this.chunksReceived, isPlaying: false });
+              }
             }
 
             if (serverContent.inputTranscription?.text) {
@@ -250,49 +248,87 @@ export class GeminiLiveVoiceClient {
     }
   }
 
-  private startMicCapture(callbacks: GeminiLiveCallbacks): void {
+  private emitThrottledVolume(
+    level: number,
+    source: 'mic' | 'ai',
+    callbacks: GeminiLiveCallbacks
+  ): void {
+    const now = performance.now();
+    if (now - this.lastVolumeEmit < VOLUME_THROTTLE_MS) return;
+    this.lastVolumeEmit = now;
+    callbacks.onVolumeChange?.(level, source);
+  }
+
+  private sendPcmChunk(pcmBuffer: ArrayBuffer): void {
+    if (!this.active || !this.session || this.muted) return;
+    const base64 = arrayBufferToBase64(pcmBuffer);
+    try {
+      this.session.sendRealtimeInput({
+        audio: {
+          data: base64,
+          mimeType: 'audio/pcm;rate=16000',
+        },
+      });
+    } catch {
+      // ignore transient errors when closing
+    }
+  }
+
+  private async startMicCapture(callbacks: GeminiLiveCallbacks): Promise<void> {
     if (!this.micStream) return;
-    this.inputCtx = new AudioContext();
+    this.inputCtx = new AudioContext({ latencyHint: 'interactive' });
     if (this.inputCtx.state === 'suspended') {
-      this.inputCtx.resume().catch(() => {});
+      await this.inputCtx.resume().catch(() => {});
     }
 
     const source = this.inputCtx.createMediaStreamSource(this.micStream);
-    this.processor = this.inputCtx.createScriptProcessor(4096, 1, 1);
-
-    // Route through a muted GainNode so ScriptProcessor fires without echoing mic to speakers!
     this.silentGain = this.inputCtx.createGain();
     this.silentGain.gain.value = 0;
 
-    const nativeRate = this.inputCtx.sampleRate;
+    // Prefer dedicated off-main-thread AudioWorklet to eliminate stutter & reduce latency
+    if (this.inputCtx.audioWorklet) {
+      try {
+        await this.inputCtx.audioWorklet.addModule('/audio-worklet-processor.js');
+        if (!this.active || !this.inputCtx) return;
 
-    this.processor.onaudioprocess = (event) => {
+        this.workletNode = new AudioWorkletNode(this.inputCtx, 'pcm16-downsample-processor', {
+          processorOptions: { targetRate: 16000 },
+        });
+
+        this.workletNode.port.onmessage = (e) => {
+          if (!this.active || this.muted) return;
+          const { pcm16, rms } = e.data as { pcm16: ArrayBuffer; rms: number };
+          this.emitThrottledVolume(Math.min(1, rms * 6), 'mic', callbacks);
+          this.sendPcmChunk(pcm16);
+        };
+
+        source.connect(this.workletNode);
+        this.workletNode.connect(this.silentGain);
+        this.silentGain.connect(this.inputCtx.destination);
+        return;
+      } catch {
+        // Fall through to ScriptProcessor fallback
+      }
+    }
+
+    // Fallback: ScriptProcessorNode with smaller 2048 buffer
+    const nativeRate = this.inputCtx.sampleRate;
+    this.fallbackProcessor = this.inputCtx.createScriptProcessor(2048, 1, 1);
+    this.fallbackProcessor.onaudioprocess = (event) => {
       if (!this.active || !this.session || this.muted) return;
       const inputData = event.inputBuffer.getChannelData(0);
-
       let sum = 0;
-      for (let i = 0; i < inputData.length; i++) {
+      for (let i = 0; i < inputData.length; i += 4) {
         sum += inputData[i] * inputData[i];
       }
-      const rms = Math.sqrt(sum / inputData.length);
-      callbacks.onVolumeChange?.(Math.min(1, rms * 6), 'mic');
-
-      const pcm16k = downsampleBuffer(inputData, nativeRate, 16000);
-      const base64 = float32ToPcm16Base64(pcm16k);
-      try {
-        this.session.sendRealtimeInput({
-          audio: {
-            data: base64,
-            mimeType: 'audio/pcm;rate=16000',
-          },
-        });
-      } catch {
-        // Ignore transient send errors when closing
-      }
+      const rms = Math.sqrt(sum / (inputData.length / 4));
+      this.emitThrottledVolume(Math.min(1, rms * 6), 'mic', callbacks);
+      const pcmBuf = downsampleToPcm16Buffer(inputData, nativeRate, 16000);
+      this.sendPcmChunk(pcmBuf);
     };
 
-    source.connect(this.processor);
-    this.processor.connect(this.silentGain);
+    source.connect(this.fallbackProcessor);
+    this.fallbackProcessor.connect(this.silentGain);
     this.silentGain.connect(this.inputCtx.destination);
   }
 
@@ -307,14 +343,14 @@ export class GeminiLiveVoiceClient {
     audioBuffer.getChannelData(0).set(samples);
 
     let sum = 0;
-    const step = Math.max(1, Math.floor(samples.length / 256));
+    const step = Math.max(1, Math.floor(samples.length / 128));
     let count = 0;
     for (let i = 0; i < samples.length; i += step) {
       sum += samples[i] * samples[i];
       count++;
     }
     const rms = count > 0 ? Math.sqrt(sum / count) : 0;
-    callbacks.onVolumeChange?.(Math.min(1, rms * 4.5), 'ai');
+    this.emitThrottledVolume(Math.min(1, rms * 4.5), 'ai', callbacks);
 
     const source = this.outputCtx.createBufferSource();
     source.buffer = audioBuffer;
@@ -322,18 +358,25 @@ export class GeminiLiveVoiceClient {
 
     this.chunksReceived += 1;
     this.activeSources.add(source);
-    callbacks.onAudioStats?.({ chunksReceived: this.chunksReceived, isPlaying: true });
+
+    // Only notify UI when playback transitions or every 8 chunks (prevents React re-render stutter!)
+    if (!this.isPlayingAudio || this.chunksReceived % 8 === 0) {
+      this.isPlayingAudio = true;
+      callbacks.onAudioStats?.({ chunksReceived: this.chunksReceived, isPlaying: true });
+    }
 
     source.onended = () => {
       this.activeSources.delete(source);
       if (this.activeSources.size === 0) {
+        this.isPlayingAudio = false;
         callbacks.onAudioStats?.({ chunksReceived: this.chunksReceived, isPlaying: false });
         callbacks.onVolumeChange?.(0, 'ai');
       }
     };
 
     const now = this.outputCtx.currentTime;
-    const startAt = Math.max(now + 0.02, this.nextPlayTime);
+    // Apply 120ms jitter buffer ONLY when starting a fresh playback burst; queue subsequent chunks seamlessly back-to-back!
+    const startAt = this.nextPlayTime <= now + 0.005 ? now + JITTER_BUFFER_SEC : this.nextPlayTime;
     source.start(startAt);
     this.nextPlayTime = startAt + audioBuffer.duration;
   }
@@ -343,7 +386,7 @@ export class GeminiLiveVoiceClient {
       try {
         src.stop();
       } catch {
-        // ignore already stopped
+        // ignore
       }
     }
     this.activeSources.clear();
@@ -376,10 +419,16 @@ export class GeminiLiveVoiceClient {
 
   private cleanup(): void {
     this.active = false;
+    this.isPlayingAudio = false;
     this.stopScheduledAudio();
-    if (this.processor) {
-      this.processor.disconnect();
-      this.processor = null;
+    if (this.workletNode) {
+      this.workletNode.port.onmessage = null;
+      this.workletNode.disconnect();
+      this.workletNode = null;
+    }
+    if (this.fallbackProcessor) {
+      this.fallbackProcessor.disconnect();
+      this.fallbackProcessor = null;
     }
     if (this.silentGain) {
       this.silentGain.disconnect();

@@ -51,20 +51,24 @@ export function buildMinnaSystemPrompt(
   const end = Math.min(50, Math.max(fromBab, toBab));
   const selected = getChaptersInRange(start, end);
 
-  // Highlight recent / focus chapters (up to last 6 chapters in range for detailed bunpou+kotoba, plus summary of earlier ones)
-  const focusChapters = selected.slice(-6);
-  const earlierChapters = selected.slice(0, Math.max(0, selected.length - 6));
+  // Keep voice mode prompt lean & fast (last 3 focus chapters) to minimize Gemini Live response latency
+  const focusCount = mode === 'voice' ? 3 : 6;
+  const focusChapters = selected.slice(-focusCount);
+  const earlierChapters = selected.slice(0, Math.max(0, selected.length - focusCount));
 
   const earlierSummary =
     earlierChapters.length > 0
-      ? `Bab terdahulu yang SUDAH dikuasai pengguna (Bab ${earlierChapters[0].chapter}–${earlierChapters[earlierChapters.length - 1].chapter}): ${earlierChapters.map((c) => `Bab ${c.chapter} (${c.title})`).join(', ')}.`
+      ? `Bab terdahulu yang SUDAH dikuasai pengguna: Bab ${earlierChapters[0].chapter}–${earlierChapters[earlierChapters.length - 1].chapter}.`
       : '';
 
   const focusDetails = focusChapters
     .map((c) => {
-      const bunpouList = c.bunpou.map((b) => `  - ${b}`).join('\n');
-      const kotobaList = c.kotoba.map((k) => `${k.kana}${k.kanji ? `(${k.kanji})` : ''}=${k.meaning}`).join(', ');
-      return `### Bab ${c.chapter} [${c.level}] — ${c.title}\nBunpou:\n${bunpouList}\nKotoba Inti: ${kotobaList}`;
+      const bunpouList = c.bunpou.map((b) => `- ${b}`).join('\n');
+      const kotobaSlice = mode === 'voice' ? c.kotoba.slice(0, 8) : c.kotoba;
+      const kotobaList = kotobaSlice
+        .map((k) => `${k.kana}${k.kanji ? `(${k.kanji})` : ''}=${k.meaning}`)
+        .join(', ');
+      return `Bab ${c.chapter} [${c.level}] ${c.title}\nBunpou:\n${bunpouList}\nKotoba: ${kotobaList}`;
     })
     .join('\n\n');
 

@@ -36,11 +36,13 @@ export function App() {
     if (!saved || saved.startsWith('gemini-2.5-')) return 'gemini-3.5-flash';
     return saved;
   });
-  const [liveModel, setLiveModel] = useState<string>(
-    () =>
-      localStorage.getItem('minnakaiwa_live_model') ||
-      'gemini-2.5-flash-native-audio-latest'
-  );
+  const [liveModel, setLiveModel] = useState<string>(() => {
+    const saved = localStorage.getItem('minnakaiwa_live_model');
+    if (!saved || saved === 'gemini-2.5-flash-native-audio-latest') {
+      return 'gemini-3.1-flash-live-preview';
+    }
+    return saved;
+  });
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);

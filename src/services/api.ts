@@ -1,0 +1,159 @@
+import { MensetsuEvaluation } from '../data/types';
+
+export interface ChatApiResponse {
+  japanese: string;
+  romaji: string;
+  indonesian: string;
+  correction: string;
+  vocabulary: { word: string; reading: string; meaning: string }[];
+}
+
+export interface TranslateApiResponse {
+  japanese: string;
+  romaji: string;
+  note: string;
+}
+
+export async function checkServerHealth(): Promise<{ ok: boolean; hasServerKey: boolean }> {
+  try {
+    const res = await fetch('/api/health');
+    if (!res.ok) return { ok: false, hasServerKey: false };
+    return await res.json();
+  } catch {
+    return { ok: false, hasServerKey: false };
+  }
+}
+
+export async function requestLiveToken(apiKey?: string): Promise<{
+  token: string;
+  isEphemeral: boolean;
+}> {
+  const res = await fetch('/api/live-token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ apiKey: apiKey || '' }),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.token) {
+    throw new Error(data.error || 'Gagal mendapatkan token sesi suara real-time.');
+  }
+  return data;
+}
+
+export async function sendChatTurn(params: {
+  messages: { role: 'user' | 'assistant'; text: string }[];
+  systemInstruction: string;
+  apiKey?: string;
+  model?: string;
+}): Promise<ChatApiResponse> {
+  const res = await fetch('/api/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Gagal menghubungi AI.');
+  return data;
+}
+
+export async function translateIndoToJap(params: {
+  text: string;
+  maxBab?: number;
+  apiKey?: string;
+}): Promise<TranslateApiResponse> {
+  const res = await fetch('/api/translate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Gagal menerjemahkan.');
+  return data;
+}
+
+export async function extractVocabFromTranscript(params: {
+  transcript: string;
+  apiKey?: string;
+}): Promise<{ word: string; reading: string; meaning: string }[]> {
+  const res = await fetch('/api/extract-vocab', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  const data = await res.json();
+  if (!res.ok) return [];
+  return data.vocabulary || [];
+}
+
+export async function evaluateMensetsu(params: {
+  transcript: string;
+  questionsAsked: string[];
+  apiKey?: string;
+  model?: string;
+}): Promise<MensetsuEvaluation> {
+  const res = await fetch('/api/evaluate-mensetsu', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Gagal mengevaluasi wawancara.');
+  return data;
+}
+
+let currentAudioEl: HTMLAudioElement | null = null;
+const clientTtsCache = new Map<string, string>();
+
+function fallbackWebSpeech(text: string, rate = 1.0): void {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = 'ja-JP';
+  utterance.rate = rate;
+  const voices = window.speechSynthesis.getVoices();
+  const jpVoice = voices.find((v) => v.lang.startsWith('ja'));
+  if (jpVoice) utterance.voice = jpVoice;
+  window.speechSynthesis.speak(utterance);
+}
+
+/**
+ * Plays natural Japanese AI speech via /api/tts (Gemini 3.8 Flash TTS audio/wav),
+ * with automatic in-memory caching and Web Speech API fallback.
+ */
+export async function speakJapanese(text: string, rate = 1.0): Promise<void> {
+  if (typeof window === 'undefined' || !text.trim()) return;
+
+  if (currentAudioEl) {
+    currentAudioEl.pause();
+    currentAudioEl = null;
+  }
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+  }
+
+  const voiceName = localStorage.getItem('minnakaiwa_voice') || 'Aoede';
+  const apiKey = localStorage.getItem('minnakaiwa_api_key') || '';
+  const cacheKey = `${voiceName}::${text.trim()}`;
+
+  try {
+    let audioUrl = clientTtsCache.get(cacheKey);
+    if (!audioUrl) {
+      const res = await fetch('/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: text.trim(), voiceName, apiKey }),
+      });
+      if (!res.ok) throw new Error('TTS API fallback');
+      const blob = await res.blob();
+      audioUrl = URL.createObjectURL(blob);
+      clientTtsCache.set(cacheKey, audioUrl);
+    }
+
+    const audio = new Audio(audioUrl);
+    audio.playbackRate = Math.max(0.5, Math.min(1.5, rate));
+    currentAudioEl = audio;
+    await audio.play();
+  } catch {
+    fallbackWebSpeech(text, rate);
+  }
+}

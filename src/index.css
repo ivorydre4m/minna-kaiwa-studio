@@ -1,0 +1,79 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'Plus Jakarta Sans', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: #F6F2EA;
+    color: #1C2431;
+    background-image: radial-gradient(rgba(24, 38, 58, 0.045) 1px, transparent 0);
+    background-size: 24px 24px;
+  }
+
+  .font-jp {
+    font-family: 'Noto Sans JP', 'Plus Jakarta Sans', sans-serif;
+  }
+
+  .font-serif-jp {
+    font-family: 'Shippori Mincho', 'Noto Sans JP', serif;
+  }
+}
+
+/* Hanko traditional Japanese stamp styling */
+.hanko-stamp {
+  border: 2px solid #C83E37;
+  color: #C83E37;
+  font-family: 'Shippori Mincho', serif;
+  line-height: 1;
+}
+
+/* Subtle voice studio ripple */
+@keyframes studio-ripple {
+  0% {
+    transform: scale(0.96);
+    opacity: 0.55;
+  }
+  75% {
+    transform: scale(1.24);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.24);
+    opacity: 0;
+  }
+}
+
+.animate-studio-ripple {
+  animation: studio-ripple 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+}
+
+@keyframes eq-bar {
+  0%, 100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.animate-eq-bar {
+  animation: eq-bar 0.9s ease-in-out infinite;
+}
+
+/* Warm parchment scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #D5CCB8;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #B8AD95;
+}

@@ -8,25 +8,33 @@ import {
   Trash2,
   Volume2,
   Plus,
+  TrendingUp,
 } from 'lucide-react';
-import { VocabItem } from '../data/types';
+import { SessionRecord, VocabItem } from '../data/types';
 import { MINNA_SYLLABUS } from '../data/minnaSyllabus';
 import { speakJapanese } from '../services/api';
+import { ProgressTrackerPanel } from './ProgressTrackerPanel';
 
 interface VocabBankViewProps {
   vocabList: VocabItem[];
+  sessionHistory: SessionRecord[];
+  initialSubTab?: 'progress' | 'collected' | 'minna';
   onToggleMastered: (id: string) => void;
   onDeleteVocab: (id: string) => void;
   onAddVocab: (items: Omit<VocabItem, 'id' | 'addedAt'>[]) => void;
+  onClearHistory: () => void;
 }
 
 export const VocabBankView: React.FC<VocabBankViewProps> = ({
   vocabList,
+  sessionHistory,
+  initialSubTab = 'progress',
   onToggleMastered,
   onDeleteVocab,
   onAddVocab,
+  onClearHistory,
 }) => {
-  const [subTab, setSubTab] = useState<'collected' | 'minna'>('collected');
+  const [subTab, setSubTab] = useState<'progress' | 'collected' | 'minna'>(initialSubTab);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'learning' | 'mastered'>('all');
   const [selectedBab, setSelectedBab] = useState<number>(1);
@@ -75,40 +83,54 @@ export const VocabBankView: React.FC<VocabBankViewProps> = ({
             </span>
           </div>
           <h2 className="font-serif-jp text-2xl sm:text-3xl font-extrabold text-[#18263A]">
-            Buku Kosakata & Silabus
+            Progres, Kosakata & Silabus
           </h2>
         </div>
 
         {/* Sub-tab Switcher */}
-        <div className="inline-flex bg-[#ECE5D5] p-1 rounded-xl self-start sm:self-auto">
+        <div className="inline-flex flex-wrap bg-[#ECE5D5] p-1 rounded-xl self-start sm:self-auto gap-0.5">
+          <button
+            type="button"
+            onClick={() => setSubTab('progress')}
+            className={`px-3 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+              subTab === 'progress'
+                ? 'bg-[#18263A] text-[#FCFBF7] shadow-xs'
+                : 'text-[#5A544A] hover:text-[#18263A]'
+            }`}
+          >
+            <TrendingUp className="w-3.5 h-3.5" />
+            Progres ({sessionHistory.length})
+          </button>
           <button
             type="button"
             onClick={() => setSubTab('collected')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+            className={`px-3 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
               subTab === 'collected'
                 ? 'bg-[#18263A] text-[#FCFBF7] shadow-xs'
                 : 'text-[#5A544A] hover:text-[#18263A]'
             }`}
           >
             <Bookmark className="w-3.5 h-3.5" />
-            Kosakata Terkumpul ({vocabList.length})
+            Kosakata ({vocabList.length})
           </button>
           <button
             type="button"
             onClick={() => setSubTab('minna')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+            className={`px-3 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
               subTab === 'minna'
                 ? 'bg-[#18263A] text-[#FCFBF7] shadow-xs'
                 : 'text-[#5A544A] hover:text-[#18263A]'
             }`}
           >
             <BookOpen className="w-3.5 h-3.5" />
-            Silabus Bab 1–50
+            Silabus 1–50
           </button>
         </div>
       </div>
 
-      {subTab === 'collected' ? (
+      {subTab === 'progress' ? (
+        <ProgressTrackerPanel records={sessionHistory} onClearHistory={onClearHistory} />
+      ) : subTab === 'collected' ? (
         <div className="space-y-4">
           {/* Mastery Progress & Search Ribbon */}
           <div className="bg-[#FCFBF7] rounded-2xl border border-[#E5DEC9] p-4 flex flex-wrap items-center justify-between gap-4">
@@ -337,10 +359,16 @@ export const VocabBankView: React.FC<VocabBankViewProps> = ({
                     className="flex items-center justify-between gap-2 rounded-xl bg-white border border-[#E5DEC9] px-3.5 py-2.5"
                   >
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#18263A] font-jp">
-                        {k.kana}{' '}
-                        {k.kanji && (
-                          <span className="font-normal text-[#7E7668]">({k.kanji})</span>
+                      <p className="text-sm font-bold text-[#18263A] font-jp">
+                        {k.kanji ? (
+                          <ruby>
+                            {k.kanji}
+                            <rp>(</rp>
+                            <rt className="text-[10px] font-normal text-[#C83E37]">{k.kana}</rt>
+                            <rp>)</rp>
+                          </ruby>
+                        ) : (
+                          k.kana
                         )}
                       </p>
                       <p className="text-[11px] text-[#5A544A] mt-0.5">{k.meaning}</p>

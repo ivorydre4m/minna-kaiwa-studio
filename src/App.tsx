@@ -4,6 +4,8 @@ import {
   MessageSquare,
   Briefcase,
   BookMarked,
+  Puzzle,
+  Flame,
   Settings,
   HelpCircle,
   KeyRound,
@@ -13,13 +15,20 @@ import {
 import { VoiceKaiwaView } from './components/VoiceKaiwaView';
 import { ChatRoleplayView } from './components/ChatRoleplayView';
 import { MensetsuView } from './components/MensetsuView';
+import { SusunKalimatView } from './components/SusunKalimatView';
 import { VocabBankView } from './components/VocabBankView';
 import { SettingsModal } from './components/SettingsModal';
 import { HelpModal } from './components/HelpModal';
-import { VocabItem } from './data/types';
+import { SessionRecord, VocabItem } from './data/types';
 import { checkServerHealth } from './services/api';
+import {
+  clearSessionHistory,
+  computeDailyStreak,
+  loadSessionHistory,
+  saveSessionRecord,
+} from './services/progressStore';
 
-type ActiveTab = 'voice' | 'chat' | 'mensetsu' | 'vocab';
+type ActiveTab = 'voice' | 'chat' | 'mensetsu' | 'susun' | 'vocab';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('voice');
@@ -56,6 +65,21 @@ export function App() {
     }
     return [];
   });
+
+  const [sessionHistory, setSessionHistory] = useState<SessionRecord[]>(() =>
+    loadSessionHistory()
+  );
+
+  const dailyStreak = computeDailyStreak(sessionHistory);
+
+  const handleSaveSession = (record: Omit<SessionRecord, 'id' | 'timestamp'>) => {
+    setSessionHistory(saveSessionRecord(record));
+  };
+
+  const handleClearHistory = () => {
+    clearSessionHistory();
+    setSessionHistory([]);
+  };
 
   useEffect(() => {
     checkServerHealth().then((h) => {
@@ -145,11 +169,19 @@ export function App() {
       icon: <Briefcase className="w-4 h-4" />,
     },
     {
+      id: 'susun',
+      label: 'Susun Kalimat',
+      shortLabel: 'Susun',
+      kanji: '文組',
+      desc: 'Kuis bunpou per bab',
+      icon: <Puzzle className="w-4 h-4" />,
+    },
+    {
       id: 'vocab',
-      label: 'Kosakata & Silabus',
-      shortLabel: 'Kosakata',
-      kanji: '語彙',
-      desc: 'Bank kata & Bab 1–50',
+      label: 'Progres & Kosakata',
+      shortLabel: 'Progres',
+      kanji: '記録',
+      desc: 'Grafik, kata & Bab 1–50',
       icon: <BookMarked className="w-4 h-4" />,
       badge: vocabList.length > 0 ? vocabList.length : undefined,
     },
@@ -180,8 +212,8 @@ export function App() {
           </button>
         </div>
 
-        {/* Active Minna Range Status Chip */}
-        <div className="px-4 pt-4">
+        {/* Active Minna Range & Daily Streak Chips */}
+        <div className="px-4 pt-4 space-y-2">
           <div className="rounded-xl bg-[#21334D] border border-white/10 px-3.5 py-2.5 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Compass className="w-3.5 h-3.5 text-[#D8A85B]" />
@@ -198,6 +230,20 @@ export function App() {
               {toBab <= 25 ? 'N5' : fromBab >= 26 ? 'N4' : 'N5–N4'}
             </span>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('vocab')}
+            className="w-full rounded-xl bg-[#21334D]/70 hover:bg-[#273C5B] border border-white/10 px-3.5 py-2 flex items-center justify-between transition-colors cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#FCFBF7]">
+              <Flame className="w-3.5 h-3.5 text-[#E56B65]" />
+              Streak: {dailyStreak} Hari
+            </span>
+            <span className="text-[10px] font-semibold text-[#9FB2CC]">
+              {sessionHistory.length} sesi →
+            </span>
+          </button>
         </div>
 
         {/* Navigation Links */}
@@ -376,7 +422,9 @@ export function App() {
               apiKey={apiKey}
               voiceName={voiceName}
               liveModel={liveModel}
+              chatModel={chatModel}
               onAddVocab={handleAddVocab}
+              onSaveSession={handleSaveSession}
               onOpenSettings={() => setSettingsOpen(true)}
               onSwitchToChat={() => setActiveTab('chat')}
             />
@@ -404,6 +452,22 @@ export function App() {
               chatModel={chatModel}
               liveModel={liveModel}
               onAddVocab={handleAddVocab}
+              onSaveSession={handleSaveSession}
+              onOpenSettings={() => setSettingsOpen(true)}
+            />
+          )}
+
+          {activeTab === 'susun' && (
+            <SusunKalimatView
+              fromBab={fromBab}
+              toBab={toBab}
+              onChangeBab={(f, t) => {
+                setFromBab(f);
+                setToBab(t);
+              }}
+              apiKey={apiKey}
+              chatModel={chatModel}
+              onSaveSession={handleSaveSession}
               onOpenSettings={() => setSettingsOpen(true)}
             />
           )}
@@ -411,18 +475,20 @@ export function App() {
           {activeTab === 'vocab' && (
             <VocabBankView
               vocabList={vocabList}
+              sessionHistory={sessionHistory}
               onToggleMastered={handleToggleMastered}
               onDeleteVocab={handleDeleteVocab}
               onAddVocab={handleAddVocab}
+              onClearHistory={handleClearHistory}
             />
           )}
         </div>
       </main>
 
       {/* MOBILE FLOATING DARK INDIGO DOCK (<lg) */}
-      <div className="lg:hidden fixed bottom-3 inset-x-3 z-30 pointer-events-none">
+      <div className="lg:hidden fixed bottom-3 inset-x-2 z-30 pointer-events-none">
         <nav className="pointer-events-auto max-w-md mx-auto bg-[#18263A]/95 backdrop-blur-md border border-white/15 rounded-2xl shadow-xl shadow-black/20 p-1.5">
-          <div className="grid grid-cols-4 gap-1">
+          <div className="grid grid-cols-5 gap-1">
             {NAV_ITEMS.map((item) => {
               const isActive = activeTab === item.id;
               return (

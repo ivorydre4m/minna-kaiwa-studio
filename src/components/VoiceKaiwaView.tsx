@@ -12,16 +12,20 @@ import {
   MessageSquare,
   ArrowUpRight,
   ScrollText,
+  Award,
+  CheckCircle2,
+  ArrowRight,
 } from 'lucide-react';
 import { ChapterRangeSelector } from './ChapterRangeSelector';
+import { FuriganaText } from './FuriganaText';
 import { buildMinnaSystemPrompt, getChaptersInRange } from '../data/minnaSyllabus';
 import {
   GeminiLiveVoiceClient,
   LiveConnectionStatus,
   LiveTranscriptEntry,
 } from '../services/geminiLiveClient';
-import { extractVocabFromTranscript, speakJapanese } from '../services/api';
-import { VocabItem } from '../data/types';
+import { evaluateKaiwa, extractVocabFromTranscript, speakJapanese } from '../services/api';
+import { KaiwaEvaluation, SessionRecord, VocabItem } from '../data/types';
 
 interface VoiceKaiwaViewProps {
   fromBab: number;
@@ -30,7 +34,9 @@ interface VoiceKaiwaViewProps {
   apiKey: string;
   voiceName: string;
   liveModel: string;
+  chatModel: string;
   onAddVocab: (items: Omit<VocabItem, 'id' | 'addedAt'>[]) => void;
+  onSaveSession: (record: Omit<SessionRecord, 'id' | 'timestamp'>) => void;
   onOpenSettings: () => void;
   onSwitchToChat: () => void;
 }
@@ -42,7 +48,9 @@ export const VoiceKaiwaView: React.FC<VoiceKaiwaViewProps> = ({
   apiKey,
   voiceName,
   liveModel,
+  chatModel,
   onAddVocab,
+  onSaveSession,
   onOpenSettings,
   onSwitchToChat,
 }) => {
@@ -58,6 +66,8 @@ export const VoiceKaiwaView: React.FC<VoiceKaiwaViewProps> = ({
   const [extractedCount, setExtractedCount] = useState<number | null>(null);
   const [testingAudio, setTestingAudio] = useState(false);
   const [aiChunks, setAiChunks] = useState(0);
+  const [evaluating, setEvaluating] = useState(false);
+  const [evaluation, setEvaluation] = useState<KaiwaEvaluation | null>(null);
 
   useEffect(() => {
     return () => {
@@ -71,6 +81,7 @@ export const VoiceKaiwaView: React.FC<VoiceKaiwaViewProps> = ({
   const handleStartVoice = async () => {
     setError('');
     setExtractedCount(null);
+    setEvaluation(null);
     setAiChunks(0);
     setTranscript([]);
 
@@ -125,14 +136,66 @@ export const VoiceKaiwaView: React.FC<VoiceKaiwaViewProps> = ({
     });
   };
 
+  const runKaiwaEvaluation = async (entries: LiveTranscriptEntry[]) => {
+    if (entries.length < 2) return;
+    setEvaluating(true);
+    setError('');
+    try {
+      const fullText = entries
+        .map((t) => `${t.role === 'assistant' ? 'Sakura-sensei' : 'Pengguna'}: ${t.text}`)
+        .join('\n');
+      const bunpouFocus = getChaptersInRange(fromBab, toBab)
+        .slice(-3)
+        .flatMap((c) => c.bunpou);
+
+      const res = await evaluateKaiwa({
+        transcript: fullText,
+        fromBab,
+        toBab,
+        bunpouFocus,
+        apiKey,
+        model: chatModel,
+      });
+
+      setEvaluation(res);
+      onSaveSession({
+        type: 'kaiwa',
+        score: Math.round(res.overallScore || 0),
+        subLabel: `Voice Kaiwa · Bab ${fromBab}–${toBab}`,
+        summary: res.summary,
+      });
+
+      if (res.vocabulary?.length) {
+        onAddVocab(
+          res.vocabulary.map((v) => ({
+            ...v,
+            source: `Studio Kaiwa (Bab ${fromBab}–${toBab})`,
+          }))
+        );
+        setExtractedCount(res.vocabulary.length);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menganalisis sesi suara.');
+    } finally {
+      setEvaluating(false);
+    }
+  };
+
   const handleStopVoice = () => {
+    const currentEntries = [...transcript];
     clientRef.current?.disconnect();
     clientRef.current = null;
     setStatus('idle');
-    setStatusDetail('Sesi selesai');
+    setStatusDetail(
+      currentEntries.length >= 2 ? 'Sesi selesai — mengevaluasi percakapan...' : 'Sesi selesai'
+    );
     setVolume(0);
     setActiveSpeaker(null);
     setMuted(false);
+
+    if (currentEntries.length >= 2) {
+      runKaiwaEvaluation(currentEntries);
+    }
   };
 
   const handleToggleMute = () => {
@@ -428,19 +491,36 @@ export const VoiceKaiwaView: React.FC<VoiceKaiwaViewProps> = ({
                 </span>
               </div>
               {transcript.length > 0 && (
-                <button
-                  type="button"
-                  disabled={extracting}
-                  onClick={handleExtractVocab}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#EAF3EE] border border-[#BFD8CA] text-xs font-bold text-[#274F3D] hover:bg-[#DCECE3] disabled:opacity-50 cursor-pointer"
-                >
-                  {extracting ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <BookmarkPlus className="w-3.5 h-3.5" />
+                <div className="flex items-center gap-1.5">
+                  {!isLive && !isConnecting && transcript.length >= 2 && (
+                    <button
+                      type="button"
+                      disabled={evaluating}
+                      onClick={() => runKaiwaEvaluation(transcript)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#18263A] text-xs font-bold text-[#FCFBF7] hover:bg-[#233652] disabled:opacity-50 cursor-pointer"
+                    >
+                      {evaluating ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Award className="w-3.5 h-3.5 text-[#D8A85B]" />
+                      )}
+                      {evaluation ? 'Analisis Ulang' : 'Evaluasi Sesi'}
+                    </button>
                   )}
-                  Simpan Kosakata
-                </button>
+                  <button
+                    type="button"
+                    disabled={extracting}
+                    onClick={handleExtractVocab}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#EAF3EE] border border-[#BFD8CA] text-xs font-bold text-[#274F3D] hover:bg-[#DCECE3] disabled:opacity-50 cursor-pointer"
+                  >
+                    {extracting ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <BookmarkPlus className="w-3.5 h-3.5" />
+                    )}
+                    Simpan Kosakata
+                  </button>
+                </div>
               )}
             </div>
 
@@ -509,6 +589,104 @@ export const VoiceKaiwaView: React.FC<VoiceKaiwaViewProps> = ({
               )}
             </div>
           </div>
+
+          {/* Automatic Post-Session Voice Kaiwa Evaluation Card */}
+          {evaluating && (
+            <div className="bg-[#FCFBF7] rounded-2xl border border-[#E5DEC9] p-5 flex items-center gap-3">
+              <Loader2 className="w-5 h-5 animate-spin text-[#C83E37] shrink-0" />
+              <div>
+                <p className="text-xs font-extrabold text-[#18263A]">
+                  Menganalisis transkrip Voice Kaiwa (Bab {fromBab}–{toBab})...
+                </p>
+                <p className="text-[11px] text-[#6E675A]">
+                  Menilai kelancaran, penggunaan bunpou, dan menyusun koreksi kalimat natural.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {evaluation && !evaluating && (
+            <div className="bg-[#FCFBF7] rounded-2xl border-2 border-[#18263A] p-5 space-y-4 shadow-md">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E5DEC9]">
+                <div className="flex items-center gap-3">
+                  <div className="hanko-stamp px-3 py-2 rounded-lg text-center bg-[#FBECEB]/60">
+                    <span className="block text-xl font-extrabold leading-none">
+                      {Math.round(evaluation.overallScore)}点
+                    </span>
+                    <span className="block text-[9px] font-bold uppercase tracking-wider mt-0.5">
+                      Skor Kaiwa
+                    </span>
+                  </div>
+                  <div>
+                    <h4 className="font-serif-jp text-base font-extrabold text-[#18263A]">
+                      Evaluasi & Koreksi Otomatis
+                    </h4>
+                    <p className="text-xs text-[#5A544A] mt-0.5">{evaluation.summary}</p>
+                  </div>
+                </div>
+                <div className="flex gap-1.5">
+                  <span className="px-2.5 py-1 rounded-lg bg-[#EAF3EE] text-[#274F3D] border border-[#BFD8CA] text-xs font-bold">
+                    Kelancaran: {Math.round(evaluation.fluencyScore)}/100
+                  </span>
+                  <span className="px-2.5 py-1 rounded-lg bg-[#E9EEF5] text-[#18263A] border border-[#C6D2E3] text-xs font-bold">
+                    Bunpou: {Math.round(evaluation.bunpouScore)}/100
+                  </span>
+                </div>
+              </div>
+
+              {evaluation.bunpouUsed?.length > 0 && (
+                <div>
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#3A6B54] mb-1.5 flex items-center gap-1">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    Bunpou Bab {fromBab}–{toBab} yang Berhasil Dipakai:
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {evaluation.bunpouUsed.map((b, i) => (
+                      <span
+                        key={i}
+                        className="px-2.5 py-1 rounded-lg bg-[#EAF3EE] text-[#274F3D] text-xs font-semibold font-jp"
+                      >
+                        <FuriganaText text={b} />
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {evaluation.corrections?.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#C83E37]">
+                    Koreksi & Kalimat Lebih Natural:
+                  </p>
+                  {evaluation.corrections.map((c, idx) => (
+                    <div
+                      key={idx}
+                      className="rounded-xl bg-white border border-[#E5DEC9] p-3 space-y-1.5"
+                    >
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="px-2 py-0.5 rounded bg-[#FBECEB] text-[#9B2C26] line-through font-jp">
+                          {c.userSaid}
+                        </span>
+                        <ArrowRight className="w-3.5 h-3.5 text-[#7E7668] shrink-0" />
+                        <span className="px-2 py-0.5 rounded bg-[#EAF3EE] text-[#18263A] font-bold">
+                          <FuriganaText text={c.betterJapanese} />
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => speakJapanese(c.betterJapanese, 0.9)}
+                          className="ml-auto p-1.5 rounded-lg hover:bg-[#F6F2EA] text-[#C83E37] cursor-pointer"
+                          title="Dengar versi natural"
+                        >
+                          <Volume2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <p className="text-[11px] text-[#5F594E]">{c.explanation}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -58,6 +58,13 @@ const TTS_FALLBACK_MODELS = [
   'gemini-2.5-flash-preview-tts',
 ];
 
+const FURIGANA_RULE =
+  'ATURAN FURIGANA WAJIB: Setiap huruf/kata Kanji dalam teks bahasa Jepang WAJIB diberi bacaan hiragana di dalam tanda kurung tepat setelah kanjinya, contoh: 日本語(にほんご)を勉強(べんきょう)します。毎日(まいにち)会社(かいしゃ)へ行(い)きます。 Jangan beri kurung pada hiragana/katakana.';
+
+function stripFuriganaServer(text: string): string {
+  return text.replace(/([0-9０-９]*[\u4E00-\u9FFF\u3400-\u4DBF々ヶ]+)[(（]([ぁ-んァ-ンー]+)[)）]/g, '$1');
+}
+
 app.get('/api/health', (_req, res) => {
   const hasServerKey = Boolean(readEnvKey());
   res.json({ ok: true, hasServerKey });
@@ -123,7 +130,8 @@ app.post('/api/chat', async (req, res) => {
         systemInstruction: `${systemInstruction}
 
 PENTING: Balas dalam format JSON yang valid sesuai skema.
-- "japanese": Balasan percakapan dalam bahasa Jepang alami (boleh disertai penjelasan Indonesia singkat hanya jika pengguna bertanya dalam bahasa Indonesia).
+${FURIGANA_RULE}
+- "japanese": Balasan percakapan dalam bahasa Jepang alami dengan furigana pada setiap kanji (boleh disertai penjelasan Indonesia singkat hanya jika pengguna bertanya dalam bahasa Indonesia).
 - "romaji": Transliterasi romaji dari balasan bahasa Jepang.
 - "indonesian": Terjemahan bahasa Indonesia yang natural.
 - "correction": Jika ada kesalahan grammar/partikel pada pesan terakhir pengguna, berikan koreksi ramah dalam bahasa Indonesia (kosongkan string "" jika sudah bagus).
@@ -177,7 +185,7 @@ app.post('/api/translate', async (req, res) => {
       model: 'gemini-3.5-flash-lite',
       contents: `Terjemahkan kalimat bahasa Indonesia berikut ke bahasa Jepang yang natural dan sopan${
         maxBab ? ` (sebisa mungkin sesuai level Minna no Nihongo sampai Bab ${maxBab})` : ''
-      }:\n"${text}"`,
+      }:\n"${text}"\n\n${FURIGANA_RULE}`,
       config: {
         responseMimeType: 'application/json',
         responseSchema: {
@@ -270,6 +278,7 @@ Transkrip sesi wawancara:
 ${transcript}
 
 Berikan evaluasi jujur, membangun, dan detail dalam bahasa Indonesia (dengan contoh frasa perbaikan dalam bahasa Jepang).
+${FURIGANA_RULE}
 PENTING: overallScore, politenessScore, dan clarityScore WAJIB berupa angka bulat dalam skala 0 sampai 100 (misalnya 78, 85, 90 — BUKAN skala 1–10).`,
       config: {
         ...(evalModel.includes('lite') ? {} : { thinkingConfig: { thinkingBudget: 0 } }),
@@ -315,6 +324,172 @@ PENTING: overallScore, politenessScore, dan clarityScore WAJIB berupa angka bula
   }
 });
 
+app.post('/api/evaluate-kaiwa', async (req, res) => {
+  try {
+    const { transcript, fromBab, toBab, bunpouFocus, apiKey, model } = req.body as {
+      transcript: string;
+      fromBab: number;
+      toBab: number;
+      bunpouFocus?: string[];
+      apiKey?: string;
+      model?: string;
+    };
+
+    const key = resolveApiKey(apiKey);
+    const ai = new GoogleGenAI({ apiKey: key });
+
+    const evalModel = model || 'gemini-3.5-flash';
+    const response = await ai.models.generateContent({
+      model: evalModel,
+      contents: `Kamu adalah guru bahasa Jepang (Sakura-sensei) yang mengevaluasi hasil latihan percakapan suara (Voice Kaiwa) pelajar Indonesia.
+
+Rentang target materi: Minna no Nihongo Bab ${fromBab} sampai Bab ${toBab}.
+${bunpouFocus?.length ? `Target bunpou bab aktif:\n${bunpouFocus.map((b) => `- ${b}`).join('\n')}` : ''}
+
+Transkrip sesi suara:
+${transcript}
+
+Tugasmu:
+1. Beri skor keseluruhan (overallScore), kelancaran (fluencyScore), dan ketepatan tata bahasa/bunpou Bab ${fromBab}–${toBab} (bunpouScore) — SEMUA dalam skala bilangan bulat 0 sampai 100.
+2. Tulis ringkasan evaluasi ramah dan membangun dalam bahasa Indonesia (summary).
+3. Sebutkan pola bunpou dari Bab ${fromBab}–${toBab} yang berhasil digunakan pengguna (bunpouUsed).
+4. Berikan 1–4 koreksi/saran kalimat dari ucapan pengguna (corrections): "userSaid" (apa yang diucapkan user), "betterJapanese" (kalimat Jepang yang lebih natural/tepat dengan furigana pada setiap kanji!), dan "explanation" (penjelasan singkat dalam bahasa Indonesia).
+5. Ekstrak 3–5 kosakata penting dari sesi ini (vocabulary).
+${FURIGANA_RULE}`,
+      config: {
+        ...(evalModel.includes('lite') ? {} : { thinkingConfig: { thinkingBudget: 0 } }),
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            overallScore: { type: Type.NUMBER },
+            fluencyScore: { type: Type.NUMBER },
+            bunpouScore: { type: Type.NUMBER },
+            summary: { type: Type.STRING },
+            bunpouUsed: { type: Type.ARRAY, items: { type: Type.STRING } },
+            corrections: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  userSaid: { type: Type.STRING },
+                  betterJapanese: { type: Type.STRING },
+                  explanation: { type: Type.STRING },
+                },
+                required: ['userSaid', 'betterJapanese', 'explanation'],
+              },
+            },
+            vocabulary: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  word: { type: Type.STRING },
+                  reading: { type: Type.STRING },
+                  meaning: { type: Type.STRING },
+                },
+                required: ['word', 'reading', 'meaning'],
+              },
+            },
+          },
+          required: [
+            'overallScore',
+            'fluencyScore',
+            'bunpouScore',
+            'summary',
+            'bunpouUsed',
+            'corrections',
+            'vocabulary',
+          ],
+        },
+      },
+    });
+
+    res.json(JSON.parse(response.text || '{}'));
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Gagal mengevaluasi sesi Kaiwa.';
+    res.status(500).json({ error: message });
+  }
+});
+
+app.post('/api/susun-kalimat', async (req, res) => {
+  try {
+    const { fromBab, toBab, count = 5, syllabusSummary, apiKey, model } = req.body as {
+      fromBab: number;
+      toBab: number;
+      count?: number;
+      syllabusSummary: string;
+      apiKey?: string;
+      model?: string;
+    };
+
+    const clampedCount = Math.max(3, Math.min(15, Number(count) || 5));
+    const key = resolveApiKey(apiKey);
+    const ai = new GoogleGenAI({ apiKey: key });
+
+    const quizModel = model || 'gemini-3.5-flash';
+    const response = await ai.models.generateContent({
+      model: quizModel,
+      contents: `Buat ${clampedCount} soal latihan "Susun Kalimat Bahasa Jepang" (ala Duolingo word tiles) khusus untuk pelajar Indonesia yang belajar Minna no Nihongo Bab ${fromBab} sampai Bab ${toBab}.
+
+Silabus & Bunpou Aktif:
+${syllabusSummary}
+
+ATURAN PENTING:
+1. HANYA gunakan kosakata & bunpou dari Bab ${fromBab}–${toBab} (jangan melompat ke grammar di atas Bab ${toBab}!).
+2. Setiap soal memiliki "correctTokens": array berisi 4 sampai 8 potongan kata/partikel yang jika digabungkan berurutan membentuk "correctSentence" yang alami dan 100% benar.
+3. ${FURIGANA_RULE} Terapkan furigana ini baik pada setiap elemen "correctTokens" maupun pada "correctSentence"! Contoh token: ["私(わたし)", "は", "毎日(まいにち)", "日本語(にほんご)", "を", "勉強(べんきょう)します"].
+4. Sertakan "bab" (nomor bab target), "bunpouPattern" (nama pola kalimat singkat), "indonesianPrompt" (kalimat bahasa Indonesia yang harus disusun), "romaji", dan "explanation" (penjelasan grammar singkat dalam bahasa Indonesia).`,
+      config: {
+        ...(quizModel.includes('lite') ? {} : { thinkingConfig: { thinkingBudget: 0 } }),
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            questions: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  bab: { type: Type.NUMBER },
+                  bunpouPattern: { type: Type.STRING },
+                  indonesianPrompt: { type: Type.STRING },
+                  correctTokens: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  correctSentence: { type: Type.STRING },
+                  romaji: { type: Type.STRING },
+                  explanation: { type: Type.STRING },
+                },
+                required: [
+                  'bab',
+                  'bunpouPattern',
+                  'indonesianPrompt',
+                  'correctTokens',
+                  'correctSentence',
+                  'romaji',
+                  'explanation',
+                ],
+              },
+            },
+          },
+          required: ['questions'],
+        },
+      },
+    });
+
+    const parsed = JSON.parse(response.text || '{"questions":[]}');
+    const questions = (parsed.questions || []).map(
+      (q: Record<string, unknown>, idx: number) => ({
+        ...q,
+        id: `susun-${Date.now()}-${idx}`,
+      })
+    );
+    res.json({ questions });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Gagal membuat soal susun kalimat.';
+    res.status(500).json({ error: message });
+  }
+});
+
 app.post('/api/tts', async (req, res) => {
   try {
     const { text, voiceName, apiKey } = req.body as {
@@ -328,7 +503,7 @@ app.post('/api/tts', async (req, res) => {
       return;
     }
 
-    const cleanText = text.trim();
+    const cleanText = stripFuriganaServer(text.trim());
     const voice = voiceName || 'Aoede';
     const cacheKey = `${voice}::${cleanText}`;
     const cached = ttsCache.get(cacheKey);

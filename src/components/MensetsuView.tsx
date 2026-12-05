@@ -25,8 +25,10 @@ import {
   MensetsuCategory,
   MensetsuEvaluation,
   MensetsuQuestion,
+  SessionRecord,
   VocabItem,
 } from '../data/types';
+import { FuriganaText } from './FuriganaText';
 import {
   GeminiLiveVoiceClient,
   LiveConnectionStatus,
@@ -45,6 +47,7 @@ interface MensetsuViewProps {
   chatModel: string;
   liveModel: string;
   onAddVocab: (items: Omit<VocabItem, 'id' | 'addedAt'>[]) => void;
+  onSaveSession: (record: Omit<SessionRecord, 'id' | 'timestamp'>) => void;
   onOpenSettings: () => void;
 }
 
@@ -84,6 +87,7 @@ export const MensetsuView: React.FC<MensetsuViewProps> = ({
   chatModel,
   liveModel,
   onAddVocab,
+  onSaveSession,
   onOpenSettings,
 }) => {
   const [questions, setQuestions] = useState<MensetsuQuestion[]>(() => {
@@ -364,6 +368,12 @@ ATURAN WAWANCARA:
       ]);
 
       setEvaluation(evalRes);
+      onSaveSession({
+        type: 'mensetsu',
+        score: Math.round(evalRes.overallScore || 0),
+        subLabel: `Mensetsu (${activeQuestions.length} soal · ${tone})`,
+        summary: evalRes.summary,
+      });
       if (vocabRes.length > 0) {
         onAddVocab(vocabRes.map((v) => ({ ...v, source: 'Wawancara Mensetsu' })));
       }
@@ -577,7 +587,9 @@ ATURAN WAWANCARA:
                       className="flex items-center justify-between gap-2 text-xs bg-white rounded-lg px-3 py-2 border border-[#E5DEC9]"
                     >
                       <div>
-                        <span className="font-bold text-[#18263A] font-jp">{p.japanese}</span>
+                        <span className="font-bold text-[#18263A]">
+                          <FuriganaText text={p.japanese} />
+                        </span>
                         <span className="text-[#6E675A]"> — {p.meaning}</span>
                       </div>
                       <button
@@ -619,7 +631,11 @@ ATURAN WAWANCARA:
                           : 'bg-white border border-[#E5DEC9] border-l-3 border-l-[#C83E37] text-[#1C2431] rounded-bl-sm'
                       }`}
                     >
-                      {entry.text}
+                      {entry.role === 'assistant' ? (
+                        <FuriganaText text={entry.text} />
+                      ) : (
+                        entry.text
+                      )}
                       {entry.role === 'assistant' && (
                         <button
                           type="button"

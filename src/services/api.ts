@@ -1,4 +1,5 @@
-import { MensetsuEvaluation } from '../data/types';
+import { KaiwaEvaluation, MensetsuEvaluation, SusunQuestion } from '../data/types';
+import { stripFurigana } from '../components/FuriganaText';
 
 export interface ChatApiResponse {
   japanese: string;
@@ -101,6 +102,42 @@ export async function evaluateMensetsu(params: {
   return data;
 }
 
+export async function evaluateKaiwa(params: {
+  transcript: string;
+  fromBab: number;
+  toBab: number;
+  bunpouFocus?: string[];
+  apiKey?: string;
+  model?: string;
+}): Promise<KaiwaEvaluation> {
+  const res = await fetch('/api/evaluate-kaiwa', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Gagal mengevaluasi sesi Kaiwa.');
+  return data;
+}
+
+export async function generateSusunQuestions(params: {
+  fromBab: number;
+  toBab: number;
+  count: number;
+  syllabusSummary: string;
+  apiKey?: string;
+  model?: string;
+}): Promise<SusunQuestion[]> {
+  const res = await fetch('/api/susun-kalimat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Gagal membuat soal susun kalimat.');
+  return data.questions || [];
+}
+
 let currentAudioEl: HTMLAudioElement | null = null;
 const clientTtsCache = new Map<string, string>();
 
@@ -121,7 +158,8 @@ function fallbackWebSpeech(text: string, rate = 1.0): void {
  * with automatic in-memory caching and Web Speech API fallback.
  */
 export async function speakJapanese(text: string, rate = 1.0): Promise<void> {
-  if (typeof window === 'undefined' || !text.trim()) return;
+  const clean = stripFurigana(text).trim();
+  if (typeof window === 'undefined' || !clean) return;
 
   if (currentAudioEl) {
     currentAudioEl.pause();
@@ -133,7 +171,7 @@ export async function speakJapanese(text: string, rate = 1.0): Promise<void> {
 
   const voiceName = localStorage.getItem('minnakaiwa_voice') || 'Aoede';
   const apiKey = localStorage.getItem('minnakaiwa_api_key') || '';
-  const cacheKey = `${voiceName}::${text.trim()}`;
+  const cacheKey = `${voiceName}::${clean}`;
 
   try {
     let audioUrl = clientTtsCache.get(cacheKey);
@@ -141,7 +179,7 @@ export async function speakJapanese(text: string, rate = 1.0): Promise<void> {
       const res = await fetch('/api/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: text.trim(), voiceName, apiKey }),
+        body: JSON.stringify({ text: clean, voiceName, apiKey }),
       });
       if (!res.ok) throw new Error('TTS API fallback');
       const blob = await res.blob();
@@ -154,6 +192,6 @@ export async function speakJapanese(text: string, rate = 1.0): Promise<void> {
     currentAudioEl = audio;
     await audio.play();
   } catch {
-    fallbackWebSpeech(text, rate);
+    fallbackWebSpeech(clean, rate);
   }
 }

@@ -74,3 +74,41 @@ export interface MensetsuEvaluation {
   improvements: string[];
   recommendedPhrases: { japanese: string; meaning: string }[];
 }
+
+export interface KaiwaCorrection {
+  userSaid: string;
+  betterJapanese: string;
+  explanation: string;
+}
+
+export interface KaiwaEvaluation {
+  overallScore: number;
+  fluencyScore: number;
+  bunpouScore: number;
+  summary: string;
+  bunpouUsed: string[];
+  corrections: KaiwaCorrection[];
+  vocabulary: { word: string; reading: string; meaning: string }[];
+}
+
+export interface SusunQuestion {
+  id: string;
+  bab: number;
+  bunpouPattern: string;
+  indonesianPrompt: string;
+  correctTokens: string[];
+  correctSentence: string;
+  romaji: string;
+  explanation: string;
+}
+
+export type SessionRecordType = 'kaiwa' | 'mensetsu' | 'susun';
+
+export interface SessionRecord {
+  id: string;
+  type: SessionRecordType;
+  score: number;
+  subLabel: string;
+  summary: string;
+  timestamp: number;
+}

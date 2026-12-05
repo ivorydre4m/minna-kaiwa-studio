@@ -18,6 +18,7 @@ import { buildMinnaSystemPrompt } from '../data/minnaSyllabus';
 import { ChatMessage, ChatScenario, VocabItem } from '../data/types';
 import { sendChatTurn, speakJapanese, translateIndoToJap } from '../services/api';
 import { ChapterRangeSelector } from './ChapterRangeSelector';
+import { FuriganaText } from './FuriganaText';
 
 interface ChatRoleplayViewProps {
   fromBab: number;
@@ -45,6 +46,7 @@ export const ChatRoleplayView: React.FC<ChatRoleplayViewProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  const [showFurigana, setShowFurigana] = useState(true);
   const [showRomaji, setShowRomaji] = useState(true);
   const [showMeaning, setShowMeaning] = useState(true);
   const [strictMinnaMode, setStrictMinnaMode] = useState(true);
@@ -279,7 +281,9 @@ Deskripsi: ${activeScenario.description}.`;
                       <h3 className="text-sm font-extrabold text-[#18263A] group-hover:text-[#C83E37] transition-colors">
                         {sc.title}
                       </h3>
-                      <p className="text-xs text-[#7E7668] font-jp mt-0.5">{sc.japaneseTitle}</p>
+                      <p className="text-xs text-[#7E7668] font-jp mt-0.5">
+                        <FuriganaText text={sc.japaneseTitle} />
+                      </p>
                     </div>
                   </div>
                   <span
@@ -344,6 +348,17 @@ Deskripsi: ${activeScenario.description}.`;
         <div className="flex items-center gap-1.5">
           <button
             type="button"
+            onClick={() => setShowFurigana((v) => !v)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+              showFurigana
+                ? 'bg-[#C83E37] text-white border-transparent'
+                : 'bg-white/10 text-[#B6C6DC] border-white/15'
+            }`}
+          >
+            Furigana
+          </button>
+          <button
+            type="button"
             onClick={() => setShowRomaji((v) => !v)}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
               showRomaji
@@ -395,7 +410,13 @@ Deskripsi: ${activeScenario.description}.`;
                       : 'bg-white border border-[#E5DEC9] border-l-3 border-l-[#C83E37] text-[#1C2431] rounded-bl-sm'
                   }`}
                 >
-                  <p className="text-sm font-medium font-jp leading-relaxed">{msg.japanese}</p>
+                  <p className="text-sm font-medium leading-relaxed">
+                    {msg.role === 'assistant' ? (
+                      <FuriganaText text={msg.japanese} showFurigana={showFurigana} />
+                    ) : (
+                      <span className="font-jp">{msg.japanese}</span>
+                    )}
+                  </p>
 
                   {msg.role === 'assistant' && showRomaji && msg.romaji && (
                     <p className="text-xs text-[#C83E37] font-medium">{msg.romaji}</p>
@@ -501,8 +522,8 @@ Deskripsi: ${activeScenario.description}.`;
               {helperResult && (
                 <div className="bg-white rounded-xl border border-[#E5DEC9] p-3 flex items-center justify-between gap-2">
                   <div className="space-y-0.5">
-                    <p className="text-xs font-bold text-[#18263A] font-jp">
-                      {helperResult.japanese}
+                    <p className="text-xs font-bold text-[#18263A]">
+                      <FuriganaText text={helperResult.japanese} showFurigana={showFurigana} />
                     </p>
                     <p className="text-[11px] text-[#C83E37] font-medium">{helperResult.romaji}</p>
                     {helperResult.note && (

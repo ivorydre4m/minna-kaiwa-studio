@@ -534,6 +534,89 @@ ATURAN WAJIB:
   }
 });
 
+app.post('/api/explain-grammar', async (req, res) => {
+  try {
+    const { query, apiKey, model } = req.body as {
+      query: string;
+      apiKey?: string;
+      model?: string;
+    };
+
+    if (!query || !query.trim()) {
+      res.status(400).json({ error: 'Pertanyaan grammar kosong.' });
+      return;
+    }
+
+    const key = resolveApiKey(apiKey);
+    const ai = new GoogleGenAI({ apiKey: key });
+
+    const primaryModel = model || 'gemini-3.5-flash';
+    const candidates = Array.from(
+      new Set([primaryModel, 'gemini-3.5-flash-lite', 'gemini-3.5-flash'])
+    );
+
+    const prompt = `Kamu adalah guru bahasa Jepang profesional (Sakura-sensei) untuk pelajar Indonesia berbasis kurikulum Minna no Nihongo Bab 1–50.
+Jelaskan secara LENGKAP, MUDAH DIPAHAMI, dan DETAIL dalam bahasa Indonesia pertanyaan berikut:
+"${query.trim()}"
+
+ATURAN:
+1. Berikan "title" yang jelas, "summary" ringkas namun mendalam, "formula" (rumus sambungan), "keyPoints" (3–5 poin kunci / fungsi penggunaan / perbedaan nuansa), "examples" (3–4 contoh kalimat alami), dan "commonMistake" (kesalahan umum pelajar Indonesia yang harus dihindari).
+2. ${FURIGANA_RULE} Terapkan furigana wajib pada setiap "japanese" di "examples"!`;
+
+    let text = '';
+    let lastErr: unknown = null;
+
+    for (const m of candidates) {
+      try {
+        const response = await ai.models.generateContent({
+          model: m,
+          contents: prompt,
+          config: {
+            ...(m.includes('lite') ? {} : { thinkingConfig: { thinkingBudget: 0 } }),
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                title: { type: Type.STRING },
+                summary: { type: Type.STRING },
+                formula: { type: Type.STRING },
+                keyPoints: { type: Type.ARRAY, items: { type: Type.STRING } },
+                examples: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      japanese: { type: Type.STRING },
+                      romaji: { type: Type.STRING },
+                      indonesian: { type: Type.STRING },
+                    },
+                    required: ['japanese', 'romaji', 'indonesian'],
+                  },
+                },
+                commonMistake: { type: Type.STRING },
+              },
+              required: ['title', 'summary', 'formula', 'keyPoints', 'examples', 'commonMistake'],
+            },
+          },
+        });
+        text = response.text || '';
+        break;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+
+    if (!text) {
+      throw lastErr || new Error('Gagal menjelaskan materi grammar.');
+    }
+
+    res.json(JSON.parse(text));
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Gagal menjelaskan materi grammar.';
+    res.status(500).json({ error: message });
+  }
+});
+
 app.post('/api/tts', async (req, res) => {
   try {
     const { text, voiceName, apiKey } = req.body as {

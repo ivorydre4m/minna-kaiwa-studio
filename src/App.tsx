@@ -4,6 +4,7 @@ import {
   MessageSquare,
   Briefcase,
   BookMarked,
+  BookOpenText,
   Puzzle,
   Flame,
   Settings,
@@ -16,6 +17,7 @@ import { VoiceKaiwaView } from './components/VoiceKaiwaView';
 import { ChatRoleplayView } from './components/ChatRoleplayView';
 import { MensetsuView } from './components/MensetsuView';
 import { SusunKalimatView } from './components/SusunKalimatView';
+import { GrammarGuideView } from './components/GrammarGuideView';
 import { VocabBankView } from './components/VocabBankView';
 import { SettingsModal } from './components/SettingsModal';
 import { HelpModal } from './components/HelpModal';
@@ -28,7 +30,7 @@ import {
   saveSessionRecord,
 } from './services/progressStore';
 
-type ActiveTab = 'voice' | 'chat' | 'mensetsu' | 'susun' | 'vocab';
+type ActiveTab = 'voice' | 'chat' | 'mensetsu' | 'susun' | 'grammar' | 'vocab';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('voice');
@@ -173,8 +175,16 @@ export function App() {
       label: 'Susun Kalimat',
       shortLabel: 'Susun',
       kanji: '文組',
-      desc: 'Kuis bunpou per bab',
+      desc: 'Kuis bunpou 2 arah',
       icon: <Puzzle className="w-4 h-4" />,
+    },
+    {
+      id: 'grammar',
+      label: 'Bunpou & Partikel',
+      shortLabel: 'Bunpou',
+      kanji: '文法',
+      desc: 'Penjelasan Bab 1–50 & 22 partikel',
+      icon: <BookOpenText className="w-4 h-4" />,
     },
     {
       id: 'vocab',
@@ -472,6 +482,14 @@ export function App() {
             />
           )}
 
+          {activeTab === 'grammar' && (
+            <GrammarGuideView
+              apiKey={apiKey}
+              chatModel={chatModel}
+              onOpenSettings={() => setSettingsOpen(true)}
+            />
+          )}
+
           {activeTab === 'vocab' && (
             <VocabBankView
               vocabList={vocabList}
@@ -487,8 +505,8 @@ export function App() {
 
       {/* MOBILE FLOATING DARK INDIGO DOCK (<lg) */}
       <div className="lg:hidden fixed bottom-3 inset-x-2 z-30 pointer-events-none">
-        <nav className="pointer-events-auto max-w-md mx-auto bg-[#18263A]/95 backdrop-blur-md border border-white/15 rounded-2xl shadow-xl shadow-black/20 p-1.5">
-          <div className="grid grid-cols-5 gap-1">
+        <nav className="pointer-events-auto max-w-md mx-auto bg-[#18263A]/95 backdrop-blur-md border border-white/15 rounded-2xl shadow-xl shadow-black/20 p-1">
+          <div className="grid grid-cols-6 gap-0.5">
             {NAV_ITEMS.map((item) => {
               const isActive = activeTab === item.id;
               return (
@@ -496,16 +514,16 @@ export function App() {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`relative flex flex-col items-center justify-center py-2 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
+                  className={`relative flex flex-col items-center justify-center py-2 px-0.5 rounded-xl text-[10px] font-bold transition-all cursor-pointer ${
                     isActive
                       ? 'bg-[#FCFBF7] text-[#18263A]'
                       : 'text-[#B2C2D8] hover:text-white'
                   }`}
                 >
                   {item.icon}
-                  <span className="mt-0.5 truncate">{item.shortLabel}</span>
+                  <span className="mt-0.5 truncate max-w-full">{item.shortLabel}</span>
                   {item.badge !== undefined && (
-                    <span className="absolute top-1 right-2 px-1.5 rounded-full bg-[#C83E37] text-white text-[9px] font-bold">
+                    <span className="absolute top-0.5 right-1 px-1 rounded-full bg-[#C83E37] text-white text-[8px] font-bold">
                       {item.badge}
                     </span>
                   )}

@@ -116,3 +116,57 @@ export interface SessionRecord {
   summary: string;
   timestamp: number;
 }
+
+export interface GrammarExample {
+  japanese: string; // Uses inline furigana e.g. 日本(にほん)へ行(い)きます。
+  romaji: string;
+  indonesian: string;
+}
+
+export interface BunpouPatternDetail {
+  pattern: string;
+  meaning: string;
+  formula: string;
+  explanation: string;
+  note?: string;
+  examples: GrammarExample[];
+}
+
+export interface ChapterBunpouGuide {
+  chapter: number;
+  level: 'N5' | 'N4';
+  title: string;
+  summary: string;
+  patterns: BunpouPatternDetail[];
+}
+
+export interface ParticleUsage {
+  title: string;
+  babRef: string;
+  formula: string;
+  explanation: string;
+  examples: GrammarExample[];
+}
+
+export interface ParticleGuideItem {
+  id: string;
+  particle: string;
+  reading: string;
+  level: 'N5' | 'N4' | 'N5–N4';
+  shortSummary: string;
+  overview: string;
+  usages: ParticleUsage[];
+  comparisonNote?: {
+    title: string;
+    detail: string;
+  };
+}
+
+export interface AiGrammarExplanation {
+  title: string;
+  summary: string;
+  formula: string;
+  keyPoints: string[];
+  examples: GrammarExample[];
+  commonMistake: string;
+}

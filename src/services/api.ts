@@ -1,4 +1,5 @@
 import {
+  AiGrammarExplanation,
   KaiwaEvaluation,
   MensetsuEvaluation,
   SusunDirection,
@@ -142,6 +143,21 @@ export async function generateSusunQuestions(params: {
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Gagal membuat soal susun kalimat.');
   return data.questions || [];
+}
+
+export async function explainGrammarWithAi(params: {
+  query: string;
+  apiKey?: string;
+  model?: string;
+}): Promise<AiGrammarExplanation> {
+  const res = await fetch('/api/explain-grammar', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Gagal mendapatkan penjelasan AI.');
+  return data;
 }
 
 let currentAudioEl: HTMLAudioElement | null = null;

@@ -1,4 +1,9 @@
-import { KaiwaEvaluation, MensetsuEvaluation, SusunQuestion } from '../data/types';
+import {
+  KaiwaEvaluation,
+  MensetsuEvaluation,
+  SusunDirection,
+  SusunQuestion,
+} from '../data/types';
 import { stripFurigana } from '../components/FuriganaText';
 
 export interface ChatApiResponse {
@@ -124,6 +129,7 @@ export async function generateSusunQuestions(params: {
   fromBab: number;
   toBab: number;
   count: number;
+  direction: SusunDirection;
   syllabusSummary: string;
   apiKey?: string;
   model?: string;

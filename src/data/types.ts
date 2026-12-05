@@ -91,13 +91,17 @@ export interface KaiwaEvaluation {
   vocabulary: { word: string; reading: string; meaning: string }[];
 }
 
+export type SusunDirection = 'id-to-jp' | 'jp-to-id';
+
 export interface SusunQuestion {
   id: string;
   bab: number;
   bunpouPattern: string;
-  indonesianPrompt: string;
+  direction: SusunDirection;
+  promptText: string;
   correctTokens: string[];
-  correctSentence: string;
+  japaneseSentence: string;
+  indonesianSentence: string;
   romaji: string;
   explanation: string;
 }

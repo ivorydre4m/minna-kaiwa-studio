@@ -9,11 +9,12 @@ import {
   ArrowRight,
   AlertCircle,
   Sparkles,
+  ArrowLeftRight,
 } from 'lucide-react';
 import { ChapterRangeSelector } from './ChapterRangeSelector';
 import { FuriganaText, stripFurigana } from './FuriganaText';
 import { getChaptersInRange } from '../data/minnaSyllabus';
-import { SessionRecord, SusunQuestion } from '../data/types';
+import { SessionRecord, SusunDirection, SusunQuestion } from '../data/types';
 import { generateSusunQuestions, speakJapanese } from '../services/api';
 
 interface SusunKalimatViewProps {
@@ -37,11 +38,18 @@ function shuffleTiles(tokens: string[]): TileItem[] {
     const j = Math.floor(Math.random() * (i + 1));
     [items[i], items[j]] = [items[j], items[i]];
   }
-  // Ensure shuffled order differs from exact answer when possible
   if (items.length > 1 && items.every((it, i) => it.text === tokens[i])) {
     [items[0], items[1]] = [items[1], items[0]];
   }
   return items;
+}
+
+function normalizeIndonesian(str: string): string {
+  return str
+    .toLowerCase()
+    .replace(/[.,!?'"()]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 export const SusunKalimatView: React.FC<SusunKalimatViewProps> = ({
@@ -53,6 +61,7 @@ export const SusunKalimatView: React.FC<SusunKalimatViewProps> = ({
   onSaveSession,
   onOpenSettings,
 }) => {
+  const [direction, setDirection] = useState<SusunDirection>('id-to-jp');
   const [questionCount, setQuestionCount] = useState<number>(5);
   const [showFurigana, setShowFurigana] = useState<boolean>(true);
   const [loading, setLoading] = useState<boolean>(false);
@@ -103,6 +112,7 @@ export const SusunKalimatView: React.FC<SusunKalimatViewProps> = ({
         fromBab,
         toBab,
         count: questionCount,
+        direction,
         syllabusSummary,
         apiKey,
         model: chatModel,
@@ -122,27 +132,37 @@ export const SusunKalimatView: React.FC<SusunKalimatViewProps> = ({
 
   const handleCheck = () => {
     if (!currentQuestion || selectedTiles.length === 0 || checkedStatus !== 'idle') return;
-    const userBuilt = stripFurigana(selectedTiles.map((t) => t.text).join('')).replace(/\s+/g, '');
-    const expected = stripFurigana(currentQuestion.correctTokens.join('')).replace(/\s+/g, '');
 
-    if (userBuilt === expected) {
+    let isMatch = false;
+    if (currentQuestion.direction === 'id-to-jp') {
+      const userBuilt = stripFurigana(selectedTiles.map((t) => t.text).join('')).replace(/\s+/g, '');
+      const expected = stripFurigana(currentQuestion.correctTokens.join('')).replace(/\s+/g, '');
+      isMatch = userBuilt === expected;
+    } else {
+      const userBuilt = normalizeIndonesian(selectedTiles.map((t) => t.text).join(' '));
+      const expected = normalizeIndonesian(currentQuestion.correctTokens.join(' '));
+      isMatch = userBuilt === expected;
+    }
+
+    if (isMatch) {
       setCheckedStatus('correct');
       setCorrectCount((c) => c + 1);
     } else {
       setCheckedStatus('wrong');
     }
-    speakJapanese(currentQuestion.correctSentence, 0.95);
+    speakJapanese(currentQuestion.japaneseSentence, 0.95);
   };
 
   const handleNext = () => {
     if (currentIdx + 1 >= questions.length) {
       const finalScore = Math.round((correctCount / questions.length) * 100);
+      const dirLabel = direction === 'id-to-jp' ? 'ID→JP' : 'JP→ID';
       setFinished(true);
       onSaveSession({
         type: 'susun',
         score: finalScore,
-        subLabel: `Susun Kalimat · Bab ${fromBab}–${toBab} (${questions.length} soal)`,
-        summary: `Menjawab benar ${correctCount} dari ${questions.length} soal bunpou Bab ${fromBab}–${toBab}.`,
+        subLabel: `Susun ${dirLabel} · Bab ${fromBab}–${toBab} (${questions.length} soal)`,
+        summary: `Menjawab benar ${correctCount} dari ${questions.length} soal (${dirLabel}) bunpou Bab ${fromBab}–${toBab}.`,
       });
     } else {
       setCurrentIdx((i) => i + 1);
@@ -175,8 +195,12 @@ export const SusunKalimatView: React.FC<SusunKalimatViewProps> = ({
             Latihan Susun Kalimat Selesai!
           </h3>
           <p className="text-sm text-[#5A544A] mt-1">
-            Kamu menjawab benar <strong className="text-[#3A6B54]">{correctCount}</strong> dari{' '}
-            <strong>{questions.length}</strong> soal untuk Minna no Nihongo Bab {fromBab}–{toBab}.
+            Mode{' '}
+            <strong>
+              {direction === 'id-to-jp' ? 'Indonesia → Jepang' : 'Jepang → Indonesia'}
+            </strong>
+            : benar <strong className="text-[#3A6B54]">{correctCount}</strong> dari{' '}
+            <strong>{questions.length}</strong> soal (Bab {fromBab}–{toBab}).
           </p>
           <p className="text-xs text-[#7E7668] mt-1">
             Skor telah otomatis dicatat ke <strong>Progres & Grafik</strong>.
@@ -190,14 +214,14 @@ export const SusunKalimatView: React.FC<SusunKalimatViewProps> = ({
             className="px-5 py-2.5 rounded-xl bg-[#C83E37] hover:bg-[#B2322C] text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            Buat Soal Baru (Bab {fromBab}–{toBab})
+            Buat Soal Baru
           </button>
           <button
             type="button"
             onClick={resetToSetup}
             className="px-5 py-2.5 rounded-xl bg-[#18263A] hover:bg-[#233652] text-[#FCFBF7] text-xs font-bold cursor-pointer"
           >
-            Ganti Rentang Bab
+            Ganti Mode / Bab
           </button>
         </div>
       </div>
@@ -206,7 +230,10 @@ export const SusunKalimatView: React.FC<SusunKalimatViewProps> = ({
 
   // ACTIVE QUIZ SCREEN
   if (questions.length > 0 && currentQuestion) {
-    const progressPct = Math.round(((currentIdx + (checkedStatus !== 'idle' ? 1 : 0)) / questions.length) * 100);
+    const isIdToJp = currentQuestion.direction === 'id-to-jp';
+    const progressPct = Math.round(
+      ((currentIdx + (checkedStatus !== 'idle' ? 1 : 0)) / questions.length) * 100
+    );
 
     return (
       <div className="max-w-3xl mx-auto space-y-5">
@@ -214,7 +241,8 @@ export const SusunKalimatView: React.FC<SusunKalimatViewProps> = ({
         <div className="bg-[#18263A] text-[#FCFBF7] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wider text-[#D8A85B]">
-              Soal {currentIdx + 1} dari {questions.length} · Minna Bab {currentQuestion.bab}
+              Soal {currentIdx + 1} dari {questions.length} · Minna Bab {currentQuestion.bab} ·{' '}
+              {isIdToJp ? 'ID → JP' : 'JP → ID'}
             </p>
             <p className="text-xs text-[#CBD6E6] mt-0.5 font-jp">
               Target Bunpou: <strong className="text-white">{currentQuestion.bunpouPattern}</strong>
@@ -254,22 +282,30 @@ export const SusunKalimatView: React.FC<SusunKalimatViewProps> = ({
         {/* Prompt Card */}
         <div className="bg-[#FCFBF7] rounded-2xl border border-[#E5DEC9] p-5 sm:p-6 space-y-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
+            <div className="space-y-1">
               <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#7E7668]">
-                Susun dalam Bahasa Jepang:
+                {isIdToJp
+                  ? 'Susun dalam Bahasa Jepang:'
+                  : 'Susun Terjemahan Bahasa Indonesianya:'}
               </span>
-              <h3 className="text-lg sm:text-xl font-extrabold text-[#18263A] mt-1">
-                &ldquo;{currentQuestion.indonesianPrompt}&rdquo;
-              </h3>
+              {isIdToJp ? (
+                <h3 className="text-lg sm:text-xl font-extrabold text-[#18263A]">
+                  &ldquo;{currentQuestion.promptText}&rdquo;
+                </h3>
+              ) : (
+                <h3 className="text-xl sm:text-2xl font-bold text-[#18263A] pt-1">
+                  <FuriganaText text={currentQuestion.promptText} showFurigana={showFurigana} />
+                </h3>
+              )}
             </div>
             <button
               type="button"
-              onClick={() => speakJapanese(currentQuestion.correctSentence, 0.85)}
+              onClick={() => speakJapanese(currentQuestion.japaneseSentence, 0.88)}
               className="px-3 py-2 rounded-xl bg-[#F7F0E2] border border-[#E6D5B4] text-[#8E6528] text-xs font-bold inline-flex items-center gap-1.5 hover:bg-[#EFE3CA] cursor-pointer shrink-0"
-              title="Dengar bantuan suara"
+              title="Dengar pelafalan kalimat Jepang"
             >
               <Volume2 className="w-3.5 h-3.5" />
-              Bantuan Suara
+              {isIdToJp ? 'Bantuan Suara' : 'Dengar Kalimat'}
             </button>
           </div>
 
@@ -277,7 +313,9 @@ export const SusunKalimatView: React.FC<SusunKalimatViewProps> = ({
           <div className="min-h-[82px] rounded-2xl bg-white border-2 border-dashed border-[#D5CCB8] p-3.5 flex flex-wrap items-center gap-2">
             {selectedTiles.length === 0 ? (
               <span className="text-xs text-[#968D7E] m-auto">
-                Klik potongan kata di bawah untuk menyusun kalimat...
+                {isIdToJp
+                  ? 'Klik potongan kata Jepang di bawah untuk menyusun kalimat...'
+                  : 'Klik potongan kata Indonesia di bawah untuk menyusun terjemahan...'}
               </span>
             ) : (
               selectedTiles.map((tile) => (
@@ -290,11 +328,15 @@ export const SusunKalimatView: React.FC<SusunKalimatViewProps> = ({
                   }
                   className="px-3.5 py-2 rounded-xl bg-[#18263A] text-[#FCFBF7] text-sm font-semibold shadow-xs hover:bg-[#C83E37] transition-colors cursor-pointer disabled:cursor-default"
                 >
-                  <FuriganaText
-                    text={tile.text}
-                    showFurigana={showFurigana}
-                    className="[&_rt]:text-[#F4DCAC]"
-                  />
+                  {isIdToJp ? (
+                    <FuriganaText
+                      text={tile.text}
+                      showFurigana={showFurigana}
+                      className="[&_rt]:text-[#F4DCAC]"
+                    />
+                  ) : (
+                    tile.text
+                  )}
                 </button>
               ))
             )}
@@ -310,7 +352,11 @@ export const SusunKalimatView: React.FC<SusunKalimatViewProps> = ({
                 onClick={() => setSelectedTiles((prev) => [...prev, tile])}
                 className="px-3.5 py-2 rounded-xl bg-white border border-[#DDD5C3] hover:border-[#18263A] hover:bg-[#F6F2EA] text-[#18263A] text-sm font-semibold shadow-2xs transition-all cursor-pointer disabled:opacity-40"
               >
-                <FuriganaText text={tile.text} showFurigana={showFurigana} />
+                {isIdToJp ? (
+                  <FuriganaText text={tile.text} showFurigana={showFurigana} />
+                ) : (
+                  tile.text
+                )}
               </button>
             ))}
           </div>
@@ -334,22 +380,25 @@ export const SusunKalimatView: React.FC<SusunKalimatViewProps> = ({
                   ) : (
                     <>
                       <XCircle className="w-4 h-4 text-[#C83E37]" />
-                      Belum tepat — perhatikan urutan partikelnya:
+                      Belum tepat — ini susunan yang benar:
                     </>
                   )}
                 </p>
                 <button
                   type="button"
-                  onClick={() => speakJapanese(currentQuestion.correctSentence, 0.9)}
+                  onClick={() => speakJapanese(currentQuestion.japaneseSentence, 0.9)}
                   className="px-2.5 py-1 rounded-lg bg-white/80 text-[#18263A] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Volume2 className="w-3.5 h-3.5 text-[#C83E37]" /> Dengar
                 </button>
               </div>
               <p className="text-base font-bold text-[#18263A]">
-                <FuriganaText text={currentQuestion.correctSentence} showFurigana />
+                <FuriganaText text={currentQuestion.japaneseSentence} showFurigana />
               </p>
               <p className="text-xs text-[#C83E37] font-medium">{currentQuestion.romaji}</p>
+              <p className="text-xs font-bold text-[#18263A]">
+                Arti: {currentQuestion.indonesianSentence}
+              </p>
               <p className="text-xs text-[#4C5564] pt-1 border-t border-black/10">
                 {currentQuestion.explanation}
               </p>
@@ -401,16 +450,85 @@ export const SusunKalimatView: React.FC<SusunKalimatViewProps> = ({
             文組
           </span>
           <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#7E7668]">
-            Bunpou Builder · Minna Bab 1–50 + Furigana
+            Bunpou Builder · 2 Arah Latihan + Furigana
           </span>
         </div>
         <h2 className="font-serif-jp text-2xl sm:text-3xl font-extrabold text-[#18263A]">
           Kuis Susun Kalimat per Bab
         </h2>
         <p className="text-sm text-[#5F594E] mt-1 max-w-2xl">
-          Latih penguasaan partikel dan pola kalimat (*bunpou*) dengan menyusun potongan kata
-          ber-furigana tepat sesuai rentang bab pilihanmu.
+          Pilih arah penyusunan (**Indonesia → Jepang** atau **Jepang → Indonesia**) untuk melatih
+          partikel, bunpou, dan pemahaman bacaan sesuai Bab 1–50 pilihanmu.
         </p>
+      </div>
+
+      {/* Mode Direction Selector (2 Choices) */}
+      <div className="bg-[#FCFBF7] rounded-2xl border border-[#E5DEC9] p-4 sm:p-5 space-y-3">
+        <p className="text-xs font-extrabold uppercase tracking-wider text-[#18263A] flex items-center gap-1.5">
+          <ArrowLeftRight className="w-4 h-4 text-[#C83E37]" />
+          1. Pilih Arah Penyusunan Kalimat
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={() => setDirection('id-to-jp')}
+            className={`text-left rounded-xl p-4 border transition-all flex items-start gap-3 cursor-pointer ${
+              direction === 'id-to-jp'
+                ? 'bg-[#18263A] border-[#18263A] text-[#FCFBF7] shadow-sm'
+                : 'bg-white border-[#E5DEC9] hover:border-[#18263A]/40 text-[#18263A]'
+            }`}
+          >
+            <span
+              className={`w-9 h-9 rounded-lg font-serif-jp font-bold text-xs flex items-center justify-center shrink-0 ${
+                direction === 'id-to-jp'
+                  ? 'bg-[#C83E37] text-white'
+                  : 'bg-[#F6F2EA] text-[#18263A]'
+              }`}
+            >
+              日作
+            </span>
+            <div>
+              <p className="text-sm font-extrabold">Indonesia → Jepang</p>
+              <p
+                className={`text-xs mt-0.5 ${
+                  direction === 'id-to-jp' ? 'text-[#B6C6DC]' : 'text-[#6E675A]'
+                }`}
+              >
+                Baca soal Indonesia, lalu susun potongan kata & partikel Jepang ber-furigana.
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setDirection('jp-to-id')}
+            className={`text-left rounded-xl p-4 border transition-all flex items-start gap-3 cursor-pointer ${
+              direction === 'jp-to-id'
+                ? 'bg-[#18263A] border-[#18263A] text-[#FCFBF7] shadow-sm'
+                : 'bg-white border-[#E5DEC9] hover:border-[#18263A]/40 text-[#18263A]'
+            }`}
+          >
+            <span
+              className={`w-9 h-9 rounded-lg font-serif-jp font-bold text-xs flex items-center justify-center shrink-0 ${
+                direction === 'jp-to-id'
+                  ? 'bg-[#3A6B54] text-white'
+                  : 'bg-[#F6F2EA] text-[#18263A]'
+              }`}
+            >
+              和訳
+            </span>
+            <div>
+              <p className="text-sm font-extrabold">Jepang → Indonesia</p>
+              <p
+                className={`text-xs mt-0.5 ${
+                  direction === 'jp-to-id' ? 'text-[#B6C6DC]' : 'text-[#6E675A]'
+                }`}
+              >
+                Baca & dengar kalimat Jepang ber-furigana, lalu susun terjemahan Indonesianya.
+              </p>
+            </div>
+          </button>
+        </div>
       </div>
 
       <ChapterRangeSelector fromBab={fromBab} toBab={toBab} onChange={onChangeBab} />
@@ -448,12 +566,12 @@ export const SusunKalimatView: React.FC<SusunKalimatViewProps> = ({
           {loading ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin" />
-              Menyusun Soal Bab {fromBab}–{toBab}...
+              Menyusun Soal ({direction === 'id-to-jp' ? 'ID→JP' : 'JP→ID'})...
             </>
           ) : (
             <>
               <Sparkles className="w-4 h-4" />
-              Mulai Kuis ({questionCount} Soal)
+              Mulai Kuis ({direction === 'id-to-jp' ? 'ID→JP' : 'JP→ID'} · {questionCount} Soal)
             </>
           )}
         </button>

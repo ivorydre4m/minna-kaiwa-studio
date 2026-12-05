@@ -414,72 +414,116 @@ ${FURIGANA_RULE}`,
 
 app.post('/api/susun-kalimat', async (req, res) => {
   try {
-    const { fromBab, toBab, count = 5, syllabusSummary, apiKey, model } = req.body as {
+    const {
+      fromBab,
+      toBab,
+      count = 5,
+      direction = 'id-to-jp',
+      syllabusSummary,
+      apiKey,
+      model,
+    } = req.body as {
       fromBab: number;
       toBab: number;
       count?: number;
+      direction?: 'id-to-jp' | 'jp-to-id';
       syllabusSummary: string;
       apiKey?: string;
       model?: string;
     };
 
     const clampedCount = Math.max(3, Math.min(15, Number(count) || 5));
+    const dir: 'id-to-jp' | 'jp-to-id' = direction === 'jp-to-id' ? 'jp-to-id' : 'id-to-jp';
     const key = resolveApiKey(apiKey);
     const ai = new GoogleGenAI({ apiKey: key });
 
-    const quizModel = model || 'gemini-3.5-flash';
-    const response = await ai.models.generateContent({
-      model: quizModel,
-      contents: `Buat ${clampedCount} soal latihan "Susun Kalimat Bahasa Jepang" (ala Duolingo word tiles) khusus untuk pelajar Indonesia yang belajar Minna no Nihongo Bab ${fromBab} sampai Bab ${toBab}.
+    const directionRules =
+      dir === 'id-to-jp'
+        ? `ARAH KUIS: INDONESIA → JEPANG (Menyusun kalimat bahasa Jepang).
+- "promptText": Kalimat soal dalam bahasa Indonesia yang jelas.
+- "correctTokens": Array 4 sampai 8 potongan kata/partikel BAHASA JEPANG yang bila digabungkan berurutan membentuk "japaneseSentence".
+- ${FURIGANA_RULE} Terapkan furigana ini pada setiap elemen "correctTokens" dan "japaneseSentence"! Contoh correctTokens: ["私(わたし)は", "毎朝(まいあさ)", "６時(ろくじ)", "に", "起(お)きます"].`
+        : `ARAH KUIS: JEPANG → INDONESIA (Menyusun terjemahan bahasa Indonesia).
+- "promptText": Kalimat soal dalam BAHASA JEPANG lengkap dengan furigana pada setiap kanji (sama dengan "japaneseSentence").
+- "correctTokens": Array 4 sampai 8 potongan kata/frasa BAHASA INDONESIA yang bila digabungkan dengan spasi membentuk "indonesianSentence" yang natural. Contoh correctTokens: ["Saya", "bangun", "pada jam 6", "setiap pagi"].
+- ${FURIGANA_RULE} Terapkan furigana pada "promptText" dan "japaneseSentence"!`;
+
+    const promptBody = `Buat ${clampedCount} soal latihan "Susun Kalimat" (ala Duolingo word tiles) khusus untuk pelajar Indonesia yang belajar Minna no Nihongo Bab ${fromBab} sampai Bab ${toBab}.
 
 Silabus & Bunpou Aktif:
 ${syllabusSummary}
 
-ATURAN PENTING:
-1. HANYA gunakan kosakata & bunpou dari Bab ${fromBab}–${toBab} (jangan melompat ke grammar di atas Bab ${toBab}!).
-2. Setiap soal memiliki "correctTokens": array berisi 4 sampai 8 potongan kata/partikel yang jika digabungkan berurutan membentuk "correctSentence" yang alami dan 100% benar.
-3. ${FURIGANA_RULE} Terapkan furigana ini baik pada setiap elemen "correctTokens" maupun pada "correctSentence"! Contoh token: ["私(わたし)", "は", "毎日(まいにち)", "日本語(にほんご)", "を", "勉強(べんきょう)します"].
-4. Sertakan "bab" (nomor bab target), "bunpouPattern" (nama pola kalimat singkat), "indonesianPrompt" (kalimat bahasa Indonesia yang harus disusun), "romaji", dan "explanation" (penjelasan grammar singkat dalam bahasa Indonesia).`,
-      config: {
-        ...(quizModel.includes('lite') ? {} : { thinkingConfig: { thinkingBudget: 0 } }),
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            questions: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  bab: { type: Type.NUMBER },
-                  bunpouPattern: { type: Type.STRING },
-                  indonesianPrompt: { type: Type.STRING },
-                  correctTokens: { type: Type.ARRAY, items: { type: Type.STRING } },
-                  correctSentence: { type: Type.STRING },
-                  romaji: { type: Type.STRING },
-                  explanation: { type: Type.STRING },
+ATURAN WAJIB:
+1. HANYA gunakan kosakata & bunpou dari Bab ${fromBab}–${toBab} (jangan memakai grammar di atas Bab ${toBab}!).
+2. ${directionRules}
+3. Selalu sertakan "bab" (nomor bab target), "bunpouPattern" (nama pola kalimat singkat), "japaneseSentence" (kalimat Jepang lengkap ber-furigana), "indonesianSentence" (kalimat Indonesia lengkap), "romaji", dan "explanation" (penjelasan bunpou singkat dalam bahasa Indonesia).`;
+
+    const primaryModel = model || 'gemini-3.5-flash';
+    const candidateModels = Array.from(
+      new Set([primaryModel, 'gemini-3.5-flash-lite', 'gemini-3.5-flash'])
+    );
+
+    let responseText = '';
+    let lastErr: unknown = null;
+
+    for (const m of candidateModels) {
+      try {
+        const response = await ai.models.generateContent({
+          model: m,
+          contents: promptBody,
+          config: {
+            ...(m.includes('lite') ? {} : { thinkingConfig: { thinkingBudget: 0 } }),
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                questions: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      bab: { type: Type.NUMBER },
+                      bunpouPattern: { type: Type.STRING },
+                      promptText: { type: Type.STRING },
+                      correctTokens: { type: Type.ARRAY, items: { type: Type.STRING } },
+                      japaneseSentence: { type: Type.STRING },
+                      indonesianSentence: { type: Type.STRING },
+                      romaji: { type: Type.STRING },
+                      explanation: { type: Type.STRING },
+                    },
+                    required: [
+                      'bab',
+                      'bunpouPattern',
+                      'promptText',
+                      'correctTokens',
+                      'japaneseSentence',
+                      'indonesianSentence',
+                      'romaji',
+                      'explanation',
+                    ],
+                  },
                 },
-                required: [
-                  'bab',
-                  'bunpouPattern',
-                  'indonesianPrompt',
-                  'correctTokens',
-                  'correctSentence',
-                  'romaji',
-                  'explanation',
-                ],
               },
+              required: ['questions'],
             },
           },
-          required: ['questions'],
-        },
-      },
-    });
+        });
+        responseText = response.text || '{"questions":[]}';
+        break;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
 
-    const parsed = JSON.parse(response.text || '{"questions":[]}');
+    if (!responseText) {
+      throw lastErr || new Error('Gagal membuat soal susun kalimat.');
+    }
+
+    const parsed = JSON.parse(responseText);
     const questions = (parsed.questions || []).map(
       (q: Record<string, unknown>, idx: number) => ({
         ...q,
+        direction: dir,
         id: `susun-${Date.now()}-${idx}`,
       })
     );

@@ -8,13 +8,25 @@ import {
   Mic,
   Briefcase,
   Puzzle,
+  RefreshCw,
+  Languages,
+  Zap,
+  AlertTriangle,
+  Volume2,
+  Play,
+  X,
 } from 'lucide-react';
-import { SessionRecord, SessionRecordType } from '../data/types';
+import { SessionRecord, SessionRecordType, WeakWordEntry } from '../data/types';
 import { computeDailyStreak } from '../services/progressStore';
+import { speakJapanese } from '../services/api';
 
 interface ProgressTrackerPanelProps {
   records: SessionRecord[];
+  weakWords: WeakWordEntry[];
   onClearHistory: () => void;
+  onRemoveWeakWord: (id: string) => void;
+  onClearWeakWords: () => void;
+  onPracticeWeakWords: () => void;
 }
 
 const TYPE_META: Record<
@@ -39,11 +51,33 @@ const TYPE_META: Record<
     bg: 'bg-[#EAF3EE] text-[#274F3D] border-[#BFD8CA]',
     icon: <Puzzle className="w-3.5 h-3.5" />,
   },
+  henkan: {
+    label: 'Henkan',
+    color: '#B6863E',
+    bg: 'bg-[#F7F0E2] text-[#7A541C] border-[#E6D5B4]',
+    icon: <RefreshCw className="w-3.5 h-3.5" />,
+  },
+  kotoba: {
+    label: 'Kotoba',
+    color: '#2F5B46',
+    bg: 'bg-[#EAF3EE] text-[#2F5B46] border-[#BFD8CA]',
+    icon: <Languages className="w-3.5 h-3.5" />,
+  },
+  partikel: {
+    label: 'Partikel',
+    color: '#C83E37',
+    bg: 'bg-[#FBECEB] text-[#9B2C26] border-[#ECC1BE]',
+    icon: <Zap className="w-3.5 h-3.5" />,
+  },
 };
 
 export const ProgressTrackerPanel: React.FC<ProgressTrackerPanelProps> = ({
   records,
+  weakWords,
   onClearHistory,
+  onRemoveWeakWord,
+  onClearWeakWords,
+  onPracticeWeakWords,
 }) => {
   const [filter, setFilter] = useState<'all' | SessionRecordType>('all');
 
@@ -126,7 +160,7 @@ export const ProgressTrackerPanel: React.FC<ProgressTrackerPanelProps> = ({
       {/* Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1.5">
-          {(['all', 'kaiwa', 'mensetsu', 'susun'] as const).map((f) => (
+          {(['all', 'kaiwa', 'mensetsu', 'henkan', 'kotoba', 'partikel', 'susun'] as const).map((f) => (
             <button
               key={f}
               type="button"
@@ -161,7 +195,7 @@ export const ProgressTrackerPanel: React.FC<ProgressTrackerPanelProps> = ({
               Grafik Perkembangan Skor (12 Sesi Terakhir)
             </h3>
             <p className="text-[11px] text-[#6E675A]">
-              Pantau kenaikan skor Voice Kaiwa, Mensetsu, dan Susun Kalimat dari waktu ke waktu
+              Pantau kenaikan skor Kaiwa, Mensetsu, Henkan, Kotoba, Partikel, dan Susun Kalimat
             </p>
           </div>
         </div>
@@ -251,6 +285,100 @@ export const ProgressTrackerPanel: React.FC<ProgressTrackerPanelProps> = ({
                 </g>
               ))}
             </svg>
+          </div>
+        )}
+      </div>
+
+      {/* Weak Words Analytics Card ("Kata Paling Sering Salah") */}
+      <div className="bg-[#FCFBF7] rounded-2xl border border-[#E5DEC9] p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h3 className="text-sm font-extrabold text-[#18263A] flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-[#C83E37]" />
+              Kata & Pola Paling Sering Salah ({weakWords.length})
+            </h3>
+            <p className="text-[11px] text-[#6E675A] mt-0.5">
+              Otomatis tercatat dari kuis Henkan, Kotoba, dan Partikel agar bisa langsung dilatih ulang
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            {weakWords.some((w) => w.category === 'kotoba') && (
+              <button
+                type="button"
+                onClick={onPracticeWeakWords}
+                className="px-3.5 py-2 rounded-xl bg-[#C83E37] hover:bg-[#A8322C] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                Latih Ulang Kata Sulit
+              </button>
+            )}
+            {weakWords.length > 0 && (
+              <button
+                type="button"
+                onClick={onClearWeakWords}
+                className="text-xs font-semibold text-[#8A8273] hover:text-[#C83E37] px-2.5 py-2 rounded-lg cursor-pointer"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+        </div>
+
+        {weakWords.length === 0 ? (
+          <div className="py-6 text-center text-xs text-[#7E7668] rounded-xl bg-white border border-dashed border-[#E5DEC9]">
+            Belum ada kata yang salah! Coba kerjakan kuis <strong>Henkan</strong>,{' '}
+            <strong>Kotoba</strong>, atau <strong>Partikel Cloze</strong> di tab{' '}
+            <strong>Latihan & Kuis</strong>.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-80 overflow-y-auto pr-1">
+            {weakWords.slice(0, 16).map((w) => (
+              <div
+                key={w.id}
+                className="p-3.5 rounded-xl bg-white border border-[#E5DEC9] flex items-center justify-between gap-2.5"
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-sm font-extrabold text-[#18263A] font-jp truncate">
+                      {w.word}
+                    </span>
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#FBECEB] text-[#C83E37]">
+                      Salah {w.wrongCount}x
+                    </span>
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#F6F2EA] text-[#6E675A] uppercase">
+                      {w.category} · Bab {w.bab}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#5A544A] mt-0.5 truncate">
+                    {w.reading && w.reading !== w.word ? (
+                      <span className="font-jp text-[#C83E37] font-semibold mr-1.5">
+                        {w.reading}
+                      </span>
+                    ) : null}
+                    {w.meaning}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => speakJapanese(w.reading || w.word, 0.9, true)}
+                    className="p-1.5 rounded-lg hover:bg-[#F6F2EA] text-[#5A544A] hover:text-[#C83E37] cursor-pointer"
+                    title="Dengar pelafalan"
+                  >
+                    <Volume2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onRemoveWeakWord(w.id)}
+                    className="p-1.5 rounded-lg hover:bg-[#FBECEB] text-[#968D7E] hover:text-[#C83E37] cursor-pointer"
+                    title="Tandai sudah dikuasai (hapus dari daftar)"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </div>

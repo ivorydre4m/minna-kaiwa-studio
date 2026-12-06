@@ -106,7 +106,19 @@ export interface SusunQuestion {
   explanation: string;
 }
 
-export type SessionRecordType = 'kaiwa' | 'mensetsu' | 'susun';
+export type SessionRecordType = 'kaiwa' | 'mensetsu' | 'susun' | 'henkan' | 'kotoba' | 'partikel';
+
+export interface WeakWordEntry {
+  id: string;
+  word: string;
+  reading: string;
+  meaning: string;
+  bab: number;
+  category: 'kotoba' | 'henkan' | 'partikel';
+  wrongCount: number;
+  correctCount: number;
+  lastPracticed: number;
+}
 
 export interface SessionRecord {
   id: string;

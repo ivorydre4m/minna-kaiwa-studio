@@ -10,7 +10,7 @@ import {
   Plus,
   TrendingUp,
 } from 'lucide-react';
-import { SessionRecord, VocabItem } from '../data/types';
+import { SessionRecord, VocabItem, WeakWordEntry } from '../data/types';
 import { MINNA_SYLLABUS } from '../data/minnaSyllabus';
 import { speakJapanese } from '../services/api';
 import { ProgressTrackerPanel } from './ProgressTrackerPanel';
@@ -18,21 +18,29 @@ import { ProgressTrackerPanel } from './ProgressTrackerPanel';
 interface VocabBankViewProps {
   vocabList: VocabItem[];
   sessionHistory: SessionRecord[];
+  weakWords: WeakWordEntry[];
   initialSubTab?: 'progress' | 'collected' | 'minna';
   onToggleMastered: (id: string) => void;
   onDeleteVocab: (id: string) => void;
   onAddVocab: (items: Omit<VocabItem, 'id' | 'addedAt'>[]) => void;
   onClearHistory: () => void;
+  onRemoveWeakWord: (id: string) => void;
+  onClearWeakWords: () => void;
+  onPracticeWeakWords: () => void;
 }
 
 export const VocabBankView: React.FC<VocabBankViewProps> = ({
   vocabList,
   sessionHistory,
+  weakWords,
   initialSubTab = 'progress',
   onToggleMastered,
   onDeleteVocab,
   onAddVocab,
   onClearHistory,
+  onRemoveWeakWord,
+  onClearWeakWords,
+  onPracticeWeakWords,
 }) => {
   const [subTab, setSubTab] = useState<'progress' | 'collected' | 'minna'>(initialSubTab);
   const [search, setSearch] = useState('');
@@ -129,7 +137,14 @@ export const VocabBankView: React.FC<VocabBankViewProps> = ({
       </div>
 
       {subTab === 'progress' ? (
-        <ProgressTrackerPanel records={sessionHistory} onClearHistory={onClearHistory} />
+        <ProgressTrackerPanel
+          records={sessionHistory}
+          weakWords={weakWords}
+          onClearHistory={onClearHistory}
+          onRemoveWeakWord={onRemoveWeakWord}
+          onClearWeakWords={onClearWeakWords}
+          onPracticeWeakWords={onPracticeWeakWords}
+        />
       ) : subTab === 'collected' ? (
         <div className="space-y-4">
           {/* Mastery Progress & Search Ribbon */}

@@ -48,11 +48,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [draftVoice, setDraftVoice] = useState(voiceName);
   const [draftModel, setDraftModel] = useState(chatModel);
   const [draftLiveModel, setDraftLiveModel] = useState(liveModel);
+  const [draftEconomyTts, setDraftEconomyTts] = useState<boolean>(
+    () => localStorage.getItem('minnakaiwa_tts_economy') === 'true'
+  );
 
   if (!open) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    localStorage.setItem('minnakaiwa_tts_economy', draftEconomyTts ? 'true' : 'false');
     onSave(draftKey.trim(), draftVoice, draftModel, draftLiveModel);
     onClose();
   };
@@ -168,6 +172,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               ))}
             </select>
           </div>
+
+          <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#F6F2EA] border border-[#E5DEC9] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={draftEconomyTts}
+              onChange={(e) => setDraftEconomyTts(e.target.checked)}
+              className="mt-0.5 rounded border-[#DDD5C3] text-[#18263A]"
+            />
+            <div>
+              <span className="block text-xs font-bold text-[#18263A]">
+                Mode Hemat Kuota Audio (Browser TTS 0-Kuota)
+              </span>
+              <span className="block text-[11px] text-[#6D6659] mt-0.5">
+                Gunakan suara Jepang bawaan browser untuk tombol Dengar di seluruh aplikasi agar
+                kuota Gemini API tidak terpakai untuk TTS.
+              </span>
+            </div>
+          </label>
 
           <div className="flex justify-end gap-2 pt-2 border-t border-[#EAE3D2]">
             <button

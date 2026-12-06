@@ -5,23 +5,25 @@ import {
   Briefcase,
   BookMarked,
   BookOpenText,
-  Puzzle,
+  Zap,
   Flame,
   Settings,
   HelpCircle,
   KeyRound,
   CheckCircle2,
   Compass,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { VoiceKaiwaView } from './components/VoiceKaiwaView';
 import { ChatRoleplayView } from './components/ChatRoleplayView';
 import { MensetsuView } from './components/MensetsuView';
-import { SusunKalimatView } from './components/SusunKalimatView';
+import { DrillsHubView, DrillSubTab } from './components/DrillsHubView';
 import { GrammarGuideView } from './components/GrammarGuideView';
 import { VocabBankView } from './components/VocabBankView';
 import { SettingsModal } from './components/SettingsModal';
 import { HelpModal } from './components/HelpModal';
-import { SessionRecord, VocabItem } from './data/types';
+import { SessionRecord, VocabItem, WeakWordEntry } from './data/types';
 import { checkServerHealth } from './services/api';
 import {
   clearSessionHistory,
@@ -29,13 +31,40 @@ import {
   loadSessionHistory,
   saveSessionRecord,
 } from './services/progressStore';
+import {
+  clearWeakWords,
+  loadWeakWords,
+  recordWordAttempt,
+  removeWeakWord,
+} from './services/weakWordsStore';
 
-type ActiveTab = 'voice' | 'chat' | 'mensetsu' | 'susun' | 'grammar' | 'vocab';
+type ActiveTab = 'voice' | 'chat' | 'mensetsu' | 'drills' | 'grammar' | 'vocab';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('voice');
+  const [drillSubTab, setDrillSubTab] = useState<DrillSubTab>('henkan');
+  const [kotobaWeakTrigger, setKotobaWeakTrigger] = useState<number>(0);
   const [fromBab, setFromBab] = useState<number>(1);
   const [toBab, setToBab] = useState<number>(5);
+
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      return localStorage.getItem('minnakaiwa_theme') === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    try {
+      localStorage.setItem('minnakaiwa_theme', theme);
+    } catch {
+      // ignore
+    }
+  }, [theme]);
+
+  const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
 
   const [apiKey, setApiKey] = useState<string>(() => localStorage.getItem('minnakaiwa_api_key') || '');
   const [hasServerKey, setHasServerKey] = useState<boolean>(false);
@@ -72,6 +101,8 @@ export function App() {
     loadSessionHistory()
   );
 
+  const [weakWords, setWeakWords] = useState<WeakWordEntry[]>(() => loadWeakWords());
+
   const dailyStreak = computeDailyStreak(sessionHistory);
 
   const handleSaveSession = (record: Omit<SessionRecord, 'id' | 'timestamp'>) => {
@@ -81,6 +112,37 @@ export function App() {
   const handleClearHistory = () => {
     clearSessionHistory();
     setSessionHistory([]);
+  };
+
+  const handleRecordWordAttempt = (params: {
+    word: string;
+    reading: string;
+    meaning: string;
+    bab: number;
+    category: 'kotoba' | 'henkan' | 'partikel';
+    isCorrect: boolean;
+  }) => {
+    setWeakWords(recordWordAttempt(params));
+  };
+
+  const handleRemoveWeakWord = (id: string) => {
+    setWeakWords(removeWeakWord(id));
+  };
+
+  const handleClearWeakWords = () => {
+    clearWeakWords();
+    setWeakWords([]);
+  };
+
+  const handlePracticeWeakWords = () => {
+    setDrillSubTab('kotoba');
+    setKotobaWeakTrigger((n) => n + 1);
+    setActiveTab('drills');
+  };
+
+  const handleStartParticleQuiz = () => {
+    setDrillSubTab('partikel');
+    setActiveTab('drills');
   };
 
   useEffect(() => {
@@ -171,12 +233,13 @@ export function App() {
       icon: <Briefcase className="w-4 h-4" />,
     },
     {
-      id: 'susun',
-      label: 'Susun Kalimat',
-      shortLabel: 'Susun',
-      kanji: '文組',
-      desc: 'Kuis bunpou 2 arah',
-      icon: <Puzzle className="w-4 h-4" />,
+      id: 'drills',
+      label: 'Latihan & Kuis',
+      shortLabel: 'Latihan',
+      kanji: '特訓',
+      desc: 'Henkan, Kotoba, Partikel & Susun',
+      icon: <Zap className="w-4 h-4" />,
+      badge: weakWords.length > 0 ? weakWords.length : undefined,
     },
     {
       id: 'grammar',
@@ -414,13 +477,63 @@ export function App() {
             >
               <Settings className="w-4 h-4" />
             </button>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="p-2 rounded-lg bg-[#FCFBF7] border border-[#E0D8C5] text-[#18263A] hover:bg-[#EFE9DC] transition-colors cursor-pointer"
+              title={theme === 'dark' ? 'Beralih ke Tema Terang' : 'Beralih ke Tema Gelap'}
+              aria-label="Toggle tema gelap atau terang"
+            >
+              {theme === 'dark' ? (
+                <Sun className="w-4 h-4 text-[#D8A85B]" />
+              ) : (
+                <Moon className="w-4 h-4 text-[#18263A]" />
+              )}
+            </button>
           </div>
         </div>
       </header>
 
       {/* MAIN STUDIO WORKSPACE */}
       <main className="flex-1 lg:pl-68 min-w-0">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-28 lg:pb-12">
+        {/* DESKTOP TOP-RIGHT UTILITY BAR (Theme Toggle like minnanihongo.id) */}
+        <div className="hidden lg:flex sticky top-0 z-20 items-center justify-between px-8 h-14 bg-[#F6F2EA]/90 backdrop-blur-md border-b border-[#E5DEC9]">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#6E675A]">
+            <span className="font-serif-jp text-[#C83E37] font-bold">
+              {NAV_ITEMS.find((n) => n.id === activeTab)?.kanji}
+            </span>
+            <span>·</span>
+            <span className="text-[#18263A] font-bold">
+              {NAV_ITEMS.find((n) => n.id === activeTab)?.label}
+            </span>
+            <span className="text-[#968D7E]">/</span>
+            <span>Silabus Minna Bab {fromBab}–{toBab}</span>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#FCFBF7] border border-[#DDD5C3] hover:border-[#18263A]/50 text-xs font-bold text-[#18263A] shadow-2xs transition-all cursor-pointer"
+              title={theme === 'dark' ? 'Beralih ke Tema Terang (Washi)' : 'Beralih ke Tema Gelap (Sumi-Night)'}
+              aria-label="Toggle tema gelap atau terang"
+            >
+              {theme === 'dark' ? (
+                <>
+                  <Sun className="w-3.5 h-3.5 text-[#D8A85B]" />
+                  <span>Tema Terang</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="w-3.5 h-3.5 text-[#18263A]" />
+                  <span>Tema Gelap</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-7 pb-28 lg:pb-12">
           {activeTab === 'voice' && (
             <VoiceKaiwaView
               fromBab={fromBab}
@@ -467,8 +580,10 @@ export function App() {
             />
           )}
 
-          {activeTab === 'susun' && (
-            <SusunKalimatView
+          {activeTab === 'drills' && (
+            <DrillsHubView
+              activeSubTab={drillSubTab}
+              onChangeSubTab={setDrillSubTab}
               fromBab={fromBab}
               toBab={toBab}
               onChangeBab={(f, t) => {
@@ -477,7 +592,10 @@ export function App() {
               }}
               apiKey={apiKey}
               chatModel={chatModel}
+              weakWords={weakWords}
+              kotobaWeakTrigger={kotobaWeakTrigger}
               onSaveSession={handleSaveSession}
+              onRecordWordAttempt={handleRecordWordAttempt}
               onOpenSettings={() => setSettingsOpen(true)}
             />
           )}
@@ -487,6 +605,7 @@ export function App() {
               apiKey={apiKey}
               chatModel={chatModel}
               onOpenSettings={() => setSettingsOpen(true)}
+              onStartParticleQuiz={handleStartParticleQuiz}
             />
           )}
 
@@ -494,10 +613,14 @@ export function App() {
             <VocabBankView
               vocabList={vocabList}
               sessionHistory={sessionHistory}
+              weakWords={weakWords}
               onToggleMastered={handleToggleMastered}
               onDeleteVocab={handleDeleteVocab}
               onAddVocab={handleAddVocab}
               onClearHistory={handleClearHistory}
+              onRemoveWeakWord={handleRemoveWeakWord}
+              onClearWeakWords={handleClearWeakWords}
+              onPracticeWeakWords={handlePracticeWeakWords}
             />
           )}
         </div>

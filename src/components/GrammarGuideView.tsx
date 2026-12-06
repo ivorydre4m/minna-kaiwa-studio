@@ -11,6 +11,7 @@ import {
   Send,
   Layers,
   AlertTriangle,
+  Zap,
 } from 'lucide-react';
 import { FULL_BUNPOU_GUIDE } from '../data/bunpouGuide';
 import { PARTICLES_GUIDE } from '../data/particlesGuide';
@@ -22,6 +23,7 @@ interface GrammarGuideViewProps {
   apiKey: string;
   chatModel: string;
   onOpenSettings: () => void;
+  onStartParticleQuiz?: () => void;
 }
 
 const QUICK_AI_PROMPTS = [
@@ -37,6 +39,7 @@ export const GrammarGuideView: React.FC<GrammarGuideViewProps> = ({
   apiKey,
   chatModel,
   onOpenSettings,
+  onStartParticleQuiz,
 }) => {
   const [subTab, setSubTab] = useState<'bunpou' | 'particles' | 'ask'>('bunpou');
   const [showFurigana, setShowFurigana] = useState(true);
@@ -173,44 +176,57 @@ export const GrammarGuideView: React.FC<GrammarGuideViewProps> = ({
         </div>
       </div>
 
-      {/* 3 Sub-Tabs */}
-      <div className="inline-flex flex-wrap bg-[#ECE5D5] p-1 rounded-xl gap-0.5">
-        <button
-          type="button"
-          onClick={() => setSubTab('bunpou')}
-          className={`px-3.5 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-            subTab === 'bunpou'
-              ? 'bg-[#18263A] text-[#FCFBF7] shadow-xs'
-              : 'text-[#5A544A] hover:text-[#18263A]'
-          }`}
-        >
-          <BookOpen className="w-3.5 h-3.5" />
-          Bunpou per Bab (1–50)
-        </button>
-        <button
-          type="button"
-          onClick={() => setSubTab('particles')}
-          className={`px-3.5 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-            subTab === 'particles'
-              ? 'bg-[#18263A] text-[#FCFBF7] shadow-xs'
-              : 'text-[#5A544A] hover:text-[#18263A]'
-          }`}
-        >
-          <Layers className="w-3.5 h-3.5" />
-          Kamus Partikel ({PARTICLES_GUIDE.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setSubTab('ask')}
-          className={`px-3.5 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-            subTab === 'ask'
-              ? 'bg-[#18263A] text-[#FCFBF7] shadow-xs'
-              : 'text-[#5A544A] hover:text-[#18263A]'
-          }`}
-        >
-          <Sparkles className="w-3.5 h-3.5 text-[#D8A85B]" />
-          Tanya Sensei AI
-        </button>
+      {/* 3 Sub-Tabs + Quick Particle Drill CTA */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex flex-wrap bg-[#ECE5D5] p-1 rounded-xl gap-0.5">
+          <button
+            type="button"
+            onClick={() => setSubTab('bunpou')}
+            className={`px-3.5 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+              subTab === 'bunpou'
+                ? 'bg-[#18263A] text-[#FCFBF7] shadow-xs'
+                : 'text-[#5A544A] hover:text-[#18263A]'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            Bunpou per Bab (1–50)
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('particles')}
+            className={`px-3.5 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+              subTab === 'particles'
+                ? 'bg-[#18263A] text-[#FCFBF7] shadow-xs'
+                : 'text-[#5A544A] hover:text-[#18263A]'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            Kamus Partikel ({PARTICLES_GUIDE.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('ask')}
+            className={`px-3.5 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+              subTab === 'ask'
+                ? 'bg-[#18263A] text-[#FCFBF7] shadow-xs'
+                : 'text-[#5A544A] hover:text-[#18263A]'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5 text-[#D8A85B]" />
+            Tanya Sensei AI
+          </button>
+        </div>
+
+        {onStartParticleQuiz && (
+          <button
+            type="button"
+            onClick={onStartParticleQuiz}
+            className="px-4 py-2 rounded-xl bg-[#C83E37] hover:bg-[#A8322C] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+          >
+            <Zap className="w-3.5 h-3.5" />
+            Latihan Partikel Cloze (0-Kuota)
+          </button>
+        )}
       </div>
 
       {/* TAB 1: BUNPOU PER BAB 1–50 */}

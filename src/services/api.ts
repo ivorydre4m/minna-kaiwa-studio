@@ -176,10 +176,15 @@ function fallbackWebSpeech(text: string, rate = 1.0): void {
 }
 
 /**
- * Plays natural Japanese AI speech via /api/tts (Gemini 3.8 Flash TTS audio/wav),
- * with automatic in-memory caching and Web Speech API fallback.
+ * Plays Japanese speech.
+ * When preferOffline is true (used in 0-quota rapid drills like Henkan / Kotoba / Partikel),
+ * uses instant zero-quota browser Web Speech API first, falling back to /api/tts if unavailable.
  */
-export async function speakJapanese(text: string, rate = 1.0): Promise<void> {
+export async function speakJapanese(
+  text: string,
+  rate = 1.0,
+  preferOffline = false
+): Promise<void> {
   const clean = stripFurigana(text).trim();
   if (typeof window === 'undefined' || !clean) return;
 
@@ -189,6 +194,12 @@ export async function speakJapanese(text: string, rate = 1.0): Promise<void> {
   }
   if ('speechSynthesis' in window) {
     window.speechSynthesis.cancel();
+  }
+
+  const economyMode = localStorage.getItem('minnakaiwa_tts_economy') === 'true';
+  if ((preferOffline || economyMode) && 'speechSynthesis' in window) {
+    fallbackWebSpeech(clean, rate);
+    return;
   }
 
   const voiceName = localStorage.getItem('minnakaiwa_voice') || 'Aoede';

@@ -1,11 +1,21 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @layer base {
   body {
     font-family: 'Plus Jakarta Sans', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
     background-color: #F6F2EA;
     color: #1C2431;
     background-image: radial-gradient(rgba(24, 38, 58, 0.045) 1px, transparent 0);
+    background-size: 24px 24px;
+    transition: background-color 0.22s ease, color 0.22s ease;
+  }
+
+  html.dark body {
+    background-color: #0D131D;
+    color: #ECE7DC;
+    background-image: radial-gradient(rgba(216, 168, 91, 0.06) 1px, transparent 0);
     background-size: 24px 24px;
   }
 
@@ -18,12 +28,181 @@
   }
 }
 
+/* =========================================================
+   KYOTO SUMI-NIGHT DARK MODE THEME ADAPTATION
+   Maps warm Washi light surfaces & ink typography seamlessly
+   to cohesive deep indigo-sumi night surfaces when html.dark
+   ========================================================= */
+html.dark .bg-\[\#F6F2EA\] {
+  background-color: #0D131D !important;
+}
+html.dark .bg-\[\#F6F2EA\]\/90 {
+  background-color: rgba(13, 19, 29, 0.9) !important;
+}
+html.dark .bg-\[\#FCFBF7\] {
+  background-color: #151E2D !important;
+}
+html.dark .bg-\[\#FCFBF7\]\/95 {
+  background-color: rgba(21, 30, 45, 0.94) !important;
+}
+html.dark .bg-\[\#F9F6EE\],
+html.dark .bg-\[\#F9F6EE\]\/60 {
+  background-color: #1B2638 !important;
+}
+html.dark .bg-white,
+html.dark .bg-white\/80,
+html.dark .bg-white\/90 {
+  background-color: #1A2435 !important;
+}
+html.dark .bg-\[\#ECE5D5\],
+html.dark .bg-\[\#F1EAE0\],
+html.dark .bg-\[\#EFE9DC\] {
+  background-color: #1F2B3F !important;
+}
+html.dark .bg-\[\#F7F0E2\] {
+  background-color: rgba(182, 134, 62, 0.16) !important;
+}
+html.dark .bg-\[\#EAF3EE\],
+html.dark .bg-\[\#EAF3EE\]\/70,
+html.dark .bg-\[\#EAF3EE\]\/60 {
+  background-color: rgba(58, 107, 84, 0.22) !important;
+}
+html.dark .bg-\[\#FBECEB\],
+html.dark .bg-\[\#FBECEB\]\/60,
+html.dark .bg-\[\#FBECEB\]\/50 {
+  background-color: rgba(200, 62, 55, 0.18) !important;
+}
+html.dark .bg-\[\#E9EEF5\] {
+  background-color: rgba(56, 89, 138, 0.3) !important;
+}
+
+/* Borders */
+html.dark .border-\[\#E5DEC9\],
+html.dark .border-\[\#DDD5C3\],
+html.dark .border-\[\#DFD7C5\],
+html.dark .border-\[\#E0D8C5\],
+html.dark .border-\[\#ECE5D5\],
+html.dark .border-\[\#D5CCB8\],
+html.dark .divide-\[\#EFE9DC\] > :not(:first-child) {
+  border-color: #26344B !important;
+}
+html.dark .border-\[\#18263A\] {
+  border-color: #3D5578 !important;
+}
+html.dark .border-\[\#E6D5B4\],
+html.dark .border-\[\#DFD2B7\] {
+  border-color: rgba(216, 168, 91, 0.35) !important;
+}
+html.dark .border-\[\#BFD8CA\],
+html.dark .border-\[\#B2D3C1\],
+html.dark .border-\[\#C5DDD0\],
+html.dark .border-\[\#BBD6C8\] {
+  border-color: rgba(94, 179, 137, 0.35) !important;
+}
+html.dark .border-\[\#ECC1BE\] {
+  border-color: rgba(226, 106, 99, 0.4) !important;
+}
+html.dark .border-\[\#C6D2E3\] {
+  border-color: rgba(130, 164, 214, 0.35) !important;
+}
+
+/* Text Colors */
+html.dark .text-\[\#18263A\],
+html.dark .text-\[\#1C2431\] {
+  color: #F3EFE6 !important;
+}
+html.dark .text-\[\#374151\],
+html.dark .text-\[\#3F4855\],
+html.dark .text-\[\#414B59\],
+html.dark .text-\[\#4C5564\],
+html.dark .text-\[\#4C463B\] {
+  color: #CBD5E4 !important;
+}
+html.dark .text-\[\#5A544A\],
+html.dark .text-\[\#5F594E\],
+html.dark .text-\[\#5E584D\],
+html.dark .text-\[\#555046\],
+html.dark .text-\[\#5C6675\] {
+  color: #A8B5C9 !important;
+}
+html.dark .text-\[\#6E675A\],
+html.dark .text-\[\#6D6659\],
+html.dark .text-\[\#7E7668\],
+html.dark .text-\[\#7A6F5D\],
+html.dark .text-\[\#8A8273\],
+html.dark .text-\[\#8C8474\],
+html.dark .text-\[\#968D7E\] {
+  color: #8898B0 !important;
+}
+html.dark .text-\[\#C83E37\],
+html.dark .text-\[\#A8322C\],
+html.dark .text-\[\#9B2C26\],
+html.dark .text-\[\#8F2822\] {
+  color: #F27972 !important;
+}
+html.dark .text-\[\#3A6B54\],
+html.dark .text-\[\#2F5B46\],
+html.dark .text-\[\#274F3D\],
+html.dark .text-\[\#224737\] {
+  color: #7AD0A6 !important;
+}
+html.dark .text-\[\#8E6528\],
+html.dark .text-\[\#7A541C\],
+html.dark .text-\[\#5E441A\] {
+  color: #E5BD78 !important;
+}
+
+/* Keep light text readable inside active solid Indigo pills/buttons in dark mode */
+html.dark .bg-\[\#18263A\] {
+  background-color: #233754 !important;
+}
+html.dark aside.bg-\[\#18263A\] {
+  background-color: #0B1018 !important;
+  border-right-color: #1D293B !important;
+}
+html.dark .bg-\[\#18263A\]\/95 {
+  background-color: rgba(11, 16, 24, 0.96) !important;
+}
+html.dark nav button.bg-\[\#FCFBF7\].text-\[\#18263A\] {
+  background-color: #1D2D45 !important;
+  color: #FCFBF7 !important;
+}
+html.dark aside button.bg-\[\#FCFBF7\] {
+  background-color: #1D2D45 !important;
+  color: #FCFBF7 !important;
+}
+html.dark aside button.bg-\[\#FCFBF7\] .text-\[\#5D6B7D\] {
+  color: #9FB2CC !important;
+}
+html.dark select option {
+  background-color: #151E2D;
+  color: #F3EFE6;
+}
+html.dark .hover\:bg-\[\#F6F2EA\]:hover,
+html.dark .hover\:bg-\[\#F5EFE3\]:hover,
+html.dark .hover\:bg-\[\#EFE9DC\]:hover {
+  background-color: #202E44 !important;
+}
+html.dark svg text {
+  fill: #CBD5E4;
+}
+html.dark svg line[stroke="#E5DEC9"] {
+  stroke: #26344B !important;
+}
+html.dark svg polyline[stroke="#18263A"] {
+  stroke: #D8A85B !important;
+}
+
 /* Hanko traditional Japanese stamp styling */
 .hanko-stamp {
   border: 2px solid #C83E37;
   color: #C83E37;
   font-family: 'Shippori Mincho', serif;
   line-height: 1;
+}
+html.dark .hanko-stamp {
+  border-color: #E6645D;
+  color: #F27972;
 }
 
 /* Subtle voice studio ripple */
@@ -46,20 +225,7 @@
   animation: studio-ripple 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
 }
 
-@keyframes eq-bar {
-  0%, 100% {
-    transform: scaleY(0.35);
-  }
-  50% {
-    transform: scaleY(1);
-  }
-}
-
-.animate-eq-bar {
-  animation: eq-bar 0.9s ease-in-out infinite;
-}
-
-/* Warm parchment scrollbars */
+/* Warm parchment / Sumi scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -76,4 +242,12 @@
 
 ::-webkit-scrollbar-thumb:hover {
   background: #B8AD95;
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: #2C3D57;
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: #3F5577;
 }

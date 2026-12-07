@@ -501,48 +501,146 @@ export const JAPANESE_DATES: { day: number; kanji: string; kana: string; romaji:
   { day: 31, kanji: '31日', kana: 'さんじゅういちにち', romaji: 'sanjuuichinichi', isTrap: false },
 ];
 
+export interface JapaneseWeekday {
+  id: number; // 0 = Senin .. 6 = Minggu
+  kanji: string;
+  shortKanji: string;
+  kana: string;
+  romaji: string;
+  meaning: string;
+  element: string;
+  tip: string;
+}
+
+export const JAPANESE_DAYS_OF_WEEK: JapaneseWeekday[] = [
+  { id: 0, kanji: '月曜日', shortKanji: '月', kana: 'げつようび', romaji: 'getsuyoubi', meaning: 'Senin', element: 'Bulan (月)', tip: 'Senin = Moon-day (月 = bulan) → げつようび' },
+  { id: 1, kanji: '火曜日', shortKanji: '火', kana: 'かようび', romaji: 'kayoubi', meaning: 'Selasa', element: 'Api (火)', tip: 'Selasa penuh semangat membara seperti Api (火 = か)' },
+  { id: 2, kanji: '水曜日', shortKanji: '水', kana: 'すいようび', romaji: 'suiyoubi', meaning: 'Rabu', element: 'Air (水)', tip: 'Rabu tengah minggu adem seperti Air (水 = すい)' },
+  { id: 3, kanji: '木曜日', shortKanji: '木', kana: 'もくようび', romaji: 'mokuyoubi', meaning: 'Kamis', element: 'Pohon (木)', tip: 'Kamis tumbuh kuat seperti Pohon (木 = もく)' },
+  { id: 4, kanji: '金曜日', shortKanji: '金', kana: 'きんようび', romaji: 'kinyoubi', meaning: 'Jumat', element: 'Emas (金)', tip: 'Jumat hari gajian / weekend = Emas (金 = きん)' },
+  { id: 5, kanji: '土曜日', shortKanji: '土', kana: 'どようび', romaji: 'doyoubi', meaning: 'Sabtu', element: 'Tanah (土)', tip: 'Sabtu santai di Bumi/Tanah (土 = ど)' },
+  { id: 6, kanji: '日曜日', shortKanji: '日', kana: 'にちようび', romaji: 'nichiyoubi', meaning: 'Minggu', element: 'Matahari (日)', tip: 'Minggu = Sun-day (日 = matahari) → にちようび' },
+];
+
+export interface RelativeDayItem {
+  kanji: string;
+  kana: string;
+  romaji: string;
+  meaning: string;
+  group: 'day' | 'week';
+}
+
+export const RELATIVE_DAYS: RelativeDayItem[] = [
+  { kanji: '一昨日', kana: 'おととい', romaji: 'ototoi', meaning: '2 hari lalu (kemarin lusa)', group: 'day' },
+  { kanji: '昨日', kana: 'きのう', romaji: 'kinou', meaning: 'Kemarin', group: 'day' },
+  { kanji: '今日', kana: 'きょう', romaji: 'kyou', meaning: 'Hari ini', group: 'day' },
+  { kanji: '明日', kana: 'あした', romaji: 'ashita', meaning: 'Besok', group: 'day' },
+  { kanji: '明後日', kana: 'あさって', romaji: 'asatte', meaning: 'Lusa (2 hari lagi)', group: 'day' },
+  { kanji: '先週', kana: 'せんしゅう', romaji: 'senshuu', meaning: 'Minggu lalu', group: 'week' },
+  { kanji: '今週', kana: 'こんしゅう', romaji: 'konshuu', meaning: 'Minggu ini', group: 'week' },
+  { kanji: '来週', kana: 'らいしゅう', romaji: 'raishuu', meaning: 'Minggu depan', group: 'week' },
+];
+
 export function generateDateQuiz(count = 10): NumberLabQuizQuestion[] {
-  const trapDays = JAPANESE_DATES.filter((d) => d.isTrap); // 12 classic traps!
-  const pickedDays = shuffle(trapDays).slice(0, count);
+  const monthShorts = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const trapDays = shuffle(JAPANESE_DATES.filter((d) => d.isTrap));
+  const shuffledDays = shuffle(JAPANESE_DAYS_OF_WEEK);
+  const shuffledRel = shuffle(RELATIVE_DAYS);
+  const qs: NumberLabQuizQuestion[] = [];
 
-  return pickedDays.map((d, idx) => {
-    if (idx % 3 === 0) {
-      // Month + Day listening combo!
-      const m = pickRandom(JAPANESE_MONTHS);
-      const comboDisplay = `${m.num}月 ${d.day}日 (${d.day} ${
-        ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'][m.num]
-      })`;
-      const distractors = new Set<string>();
-      const trapSwapDay = d.day === 4 ? 8 : d.day === 8 ? 4 : d.day === 2 ? 20 : d.day === 20 ? 2 : (d.day % 10) + 1;
-      const altMonth = m.num === 4 ? 7 : m.num === 7 ? 9 : (m.num % 12) + 1;
-      const candidates = [
-        `${m.num}月 ${trapSwapDay}日 (${trapSwapDay} ${['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'][m.num]})`,
-        `${altMonth}月 ${d.day}日 (${d.day} ${['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'][altMonth]})`,
-        `${altMonth}月 ${trapSwapDay}日 (${trapSwapDay} ${['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'][altMonth]})`,
-      ];
-      for (const c of candidates) {
-        if (c !== comboDisplay && distractors.size < 3) distractors.add(c);
-      }
-
-      return {
-        id: `date-combo-${idx}-${m.num}-${d.day}`,
-        badge: 'Listening Bulan + Tanggal',
-        prompt: '🔊 Dengarkan tanggal lengkap berikut',
-        subPrompt: 'Pilih bulan & tanggal yang sesuai dengan suara:',
-        audioText: `${m.kana}${d.kana}`,
-        options: shuffle([comboDisplay, ...Array.from(distractors)]),
-        answer: comboDisplay,
-        explanation: `${m.kanji}${d.kanji} dibaca "${m.kana} ${d.kana}" (${m.romaji} ${d.romaji}).`,
-      };
+  // 1) 2 Full Combo Listening: Bulan + Tanggal + Hari!
+  for (let i = 0; i < 2; i++) {
+    const m = pickRandom(JAPANESE_MONTHS);
+    const d = trapDays[i % trapDays.length];
+    const w = shuffledDays[i % shuffledDays.length];
+    const comboDisplay = `${w.meaning}, ${d.day} ${monthShorts[m.num]} (${m.num}月${d.day}日・${w.shortKanji})`;
+    const distractors = new Set<string>();
+    const swapDay = d.day === 4 ? 8 : d.day === 8 ? 4 : d.day === 2 ? 20 : d.day === 20 ? 2 : (d.day % 10) + 1;
+    const altW = JAPANESE_DAYS_OF_WEEK[(w.id + 2) % 7];
+    const altM = m.num === 4 ? 7 : m.num === 7 ? 9 : (m.num % 12) + 1;
+    const candidates = [
+      `${altW.meaning}, ${d.day} ${monthShorts[m.num]} (${m.num}月${d.day}日・${altW.shortKanji})`,
+      `${w.meaning}, ${swapDay} ${monthShorts[m.num]} (${m.num}月${swapDay}日・${w.shortKanji})`,
+      `${altW.meaning}, ${swapDay} ${monthShorts[altM]} (${altM}月${swapDay}日・${altW.shortKanji})`,
+    ];
+    for (const c of candidates) {
+      if (c !== comboDisplay && distractors.size < 3) distractors.add(c);
     }
+    qs.push({
+      id: `date-combo-${i}-${m.num}-${d.day}-${w.id}`,
+      badge: 'Listening Bulan + Tanggal + Hari',
+      prompt: '🔊 Dengarkan tanggal & hari lengkap berikut',
+      subPrompt: 'Pilih hari, bulan, dan tanggal yang sesuai dengan audio:',
+      audioText: `${m.kana}${d.kana}、${w.kana}`,
+      options: shuffle([comboDisplay, ...Array.from(distractors)]),
+      answer: comboDisplay,
+      explanation: `${m.kanji}${d.kanji} (${w.shortKanji}) dibaca "${m.kana} ${d.kana} ${w.kana}" = ${w.meaning}, ${d.day} ${monthShorts[m.num]}.`,
+    });
+  }
 
-    if (idx % 3 === 1) {
-      // Kanji date -> Hiragana reading
+  // 2) 3 Weekday questions (Kanji/Audio -> Indonesian & Indonesian -> Kana)
+  for (let i = 0; i < 3; i++) {
+    const w = shuffledDays[(i + 2) % shuffledDays.length];
+    if (i % 2 === 0) {
+      const distractors = shuffle(
+        JAPANESE_DAYS_OF_WEEK.filter((x) => x.id !== w.id).map((x) => `${x.meaning} (${x.element})`)
+      ).slice(0, 3);
+      const ans = `${w.meaning} (${w.element})`;
+      qs.push({
+        id: `day-read-${i}-${w.id}`,
+        badge: 'Hari (曜日)',
+        prompt: `${w.kanji}（${w.kana}）`,
+        subPrompt: 'Hari apakah ini?',
+        audioText: w.kana,
+        options: shuffle([ans, ...distractors]),
+        answer: ans,
+        explanation: `${w.kanji} (${w.kana} / ${w.romaji}) = Hari ${w.meaning}. Tips: ${w.tip}`,
+      });
+    } else {
+      const distractors = shuffle(
+        JAPANESE_DAYS_OF_WEEK.filter((x) => x.id !== w.id).map((x) => `${x.kana} (${x.kanji})`)
+      ).slice(0, 3);
+      const ans = `${w.kana} (${w.kanji})`;
+      qs.push({
+        id: `day-find-${i}-${w.id}`,
+        badge: 'Pilih Hari (曜日)',
+        prompt: `Hari ${w.meaning}`,
+        subPrompt: `Petunjuk elemen: ${w.element} — pilih bahasa Jepangnya:`,
+        audioText: w.kana,
+        options: shuffle([ans, ...distractors]),
+        answer: ans,
+        explanation: `Hari ${w.meaning} adalah ${w.kana} (${w.kanji} / ${w.romaji}). ${w.tip}`,
+      });
+    }
+  }
+
+  // 3) 2 Relative Day / Week questions (きのう, あした, あさって, らいしゅう...)
+  for (let i = 0; i < 2; i++) {
+    const rel = shuffledRel[i];
+    const distractors = shuffle(
+      RELATIVE_DAYS.filter((x) => x.kana !== rel.kana).map((x) => x.meaning)
+    ).slice(0, 3);
+    qs.push({
+      id: `rel-day-${i}-${rel.kana}`,
+      badge: 'Hari & Minggu Relatif',
+      prompt: `${rel.kana} (${rel.kanji})`,
+      subPrompt: `(${rel.romaji}) — Apa artinya?`,
+      audioText: rel.kana,
+      options: shuffle([rel.meaning, ...distractors]),
+      answer: rel.meaning,
+      explanation: `${rel.kana} (${rel.kanji} / ${rel.romaji}) berarti "${rel.meaning}".`,
+    });
+  }
+
+  // 4) 3 Trap Date questions (よっか vs ようか, ついたち, はつか, じゅうよっか...)
+  for (let i = 0; i < 3; i++) {
+    const d = trapDays[(i + 2) % trapDays.length];
+    if (i % 2 === 0) {
       const distractors = shuffle(
         JAPANESE_DATES.filter((x) => x.day !== d.day && x.isTrap).map((x) => x.kana)
       ).slice(0, 3);
-      return {
-        id: `date-read-${idx}-${d.day}`,
+      qs.push({
+        id: `date-read-${i}-${d.day}`,
         badge: 'Tanggal Jebakan (1–24)',
         prompt: `Tanggal ${d.day} (${d.kanji})`,
         subPrompt: 'Bagaimana cara membaca tanggal ini? (Awas tertukar よっか vs ようか!)',
@@ -550,25 +648,26 @@ export function generateDateQuiz(count = 10): NumberLabQuizQuestion[] {
         options: shuffle([d.kana, ...distractors]),
         answer: d.kana,
         explanation: `Tanggal ${d.day} (${d.kanji}) wajib dibaca "${d.kana}" (${d.romaji}).`,
-      };
+      });
+    } else {
+      const distractors = shuffle(
+        JAPANESE_DATES.filter((x) => x.day !== d.day && x.isTrap).map((x) => `Tanggal ${x.day} (${x.kanji})`)
+      ).slice(0, 3);
+      const ans = `Tanggal ${d.day} (${d.kanji})`;
+      qs.push({
+        id: `date-pick-${i}-${d.day}`,
+        badge: 'Tebak Tanggal',
+        prompt: d.kana,
+        subPrompt: `(${d.romaji}) — Tanggal berapakah ini?`,
+        audioText: d.kana,
+        options: shuffle([ans, ...distractors]),
+        answer: ans,
+        explanation: `"${d.kana}" (${d.romaji}) adalah Tanggal ${d.day} (${d.kanji}).`,
+      });
     }
+  }
 
-    // Hiragana / Audio -> pick day number
-    const distractors = shuffle(
-      JAPANESE_DATES.filter((x) => x.day !== d.day && x.isTrap).map((x) => `Tanggal ${x.day} (${x.kanji})`)
-    ).slice(0, 3);
-    const ans = `Tanggal ${d.day} (${d.kanji})`;
-    return {
-      id: `date-pick-${idx}-${d.day}`,
-      badge: 'Tebak Tanggal',
-      prompt: d.kana,
-      subPrompt: `(${d.romaji}) — Tanggal berapakah ini?`,
-      audioText: d.kana,
-      options: shuffle([ans, ...distractors]),
-      answer: ans,
-      explanation: `"${d.kana}" (${d.romaji}) adalah Tanggal ${d.day} (${d.kanji}).`,
-    };
-  });
+  return shuffle(qs).slice(0, count);
 }
 
 // =========================================================================

@@ -24,9 +24,11 @@ import {
   CashierTier,
   HOURS_LIST,
   JAPANESE_DATES,
+  JAPANESE_DAYS_OF_WEEK,
   JAPANESE_MONTHS,
   MINUTE_UNIT_TRAPS,
   NumberLabQuizQuestion,
+  RELATIVE_DAYS,
   generateCashierQuestion,
   generateCounterQuiz,
   generateDateQuiz,
@@ -218,6 +220,7 @@ export const NumberLabPanel: React.FC<NumberLabPanelProps> = ({ onSaveSession })
 
   const [exploreMonth, setExploreMonth] = useState<number>(4);
   const [exploreDay, setExploreDay] = useState<number>(8);
+  const [exploreWeekday, setExploreWeekday] = useState<number>(2); // 水曜日 (Rabu)
 
   const [selectedCounterId, setSelectedCounterId] = useState<string>('hon');
 
@@ -265,7 +268,7 @@ export const NumberLabPanel: React.FC<NumberLabPanelProps> = ({ onSaveSession })
         activeQuizKind === 'time'
           ? 'Kuis Jam & Menit'
           : activeQuizKind === 'date'
-          ? 'Kuis Tanggal & Bulan'
+          ? 'Kuis Tanggal, Bulan & Hari'
           : 'Kuis Counters (助数詞)';
       onSaveSession({
         type: 'angka',
@@ -283,6 +286,8 @@ export const NumberLabPanel: React.FC<NumberLabPanelProps> = ({ onSaveSession })
 
   const exploredMonthObj = JAPANESE_MONTHS.find((m) => m.num === exploreMonth) || JAPANESE_MONTHS[0];
   const exploredDayObj = JAPANESE_DATES.find((d) => d.day === exploreDay) || JAPANESE_DATES[0];
+  const exploredWeekdayObj =
+    JAPANESE_DAYS_OF_WEEK.find((w) => w.id === exploreWeekday) || JAPANESE_DAYS_OF_WEEK[0];
   const activeCounterGroup =
     COUNTER_GROUPS.find((g) => g.id === selectedCounterId) || COUNTER_GROUPS[0];
 
@@ -459,11 +464,11 @@ export const NumberLabPanel: React.FC<NumberLabPanelProps> = ({ onSaveSession })
               Lab Angka & Survival Jepang · 数字ラボ (0-Kuota)
             </div>
             <h3 className="text-lg sm:text-xl font-extrabold text-[#18263A] mt-0.5">
-              Listening Kasir Konbini, Jam, Tanggal & Counters (助数詞)
+              Listening Kasir Konbini, Jam, Tanggal, Hari &amp; Counters (助数詞)
             </h3>
             <p className="text-xs text-[#6E675A] mt-0.5">
               Latih refleks telinga terhadap harga yen (さんびゃく・ろっぴゃく・はっせん), jam &amp;
-              menit jebakan (よじ・いっぷん), tanggal 1–31 (ついたち〜はつか), dan 8 counters wajib.
+              menit jebakan (よじ・いっぷん), tanggal 1–31, 7 hari (月〜日), dan 8 counters wajib.
             </p>
           </div>
 
@@ -498,7 +503,7 @@ export const NumberLabPanel: React.FC<NumberLabPanelProps> = ({ onSaveSession })
             [
               { id: 'cashier', label: 'Kasir Konbini', jp: 'レジ聞き取り', icon: <ShoppingBag className="w-4 h-4" /> },
               { id: 'time', label: 'Jam & Menit', jp: '時間・ふん/ぷん', icon: <Clock className="w-4 h-4" /> },
-              { id: 'date', label: 'Tanggal & Bulan', jp: '日付 1〜31日', icon: <Calendar className="w-4 h-4" /> },
+              { id: 'date', label: 'Tanggal & Hari', jp: '日付・月〜日', icon: <Calendar className="w-4 h-4" /> },
               { id: 'counters', label: 'Counters (助数詞)', jp: 'つ・人・本・枚・匹', icon: <Boxes className="w-4 h-4" /> },
             ] as const
           ).map((t) => {
@@ -1049,32 +1054,35 @@ export const NumberLabPanel: React.FC<NumberLabPanelProps> = ({ onSaveSession })
           renderSharedQuiz()
         ) : (
           <div className="space-y-4">
-            {/* Live Selected Month + Day Audio Bar */}
+            {/* Live Selected Month + Day + Weekday Audio Bar */}
             <div className="bg-[#FCFBF7] rounded-2xl border border-[#E5DEC9] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#C83E37]">
-                  Kombinasi Bulan + Tanggal Dipilih
+                  Kombinasi Bulan + Tanggal + Hari Dipilih
                 </span>
                 <div className="flex flex-wrap items-baseline gap-2.5 mt-1">
                   <span className="font-jp text-2xl font-extrabold text-[#18263A]">
-                    {exploredMonthObj.kanji} {exploredDayObj.kanji}
+                    {exploredMonthObj.kanji} {exploredDayObj.kanji} ({exploredWeekdayObj.shortKanji})
                   </span>
                   <span className="font-jp text-lg font-extrabold text-[#C83E37]">
-                    {exploredMonthObj.kana} {exploredDayObj.kana}
+                    {exploredMonthObj.kana} {exploredDayObj.kana} {exploredWeekdayObj.kana}
                   </span>
                 </div>
                 <p className="text-xs text-[#6E675A] mt-0.5">
-                  ({exploredMonthObj.romaji} {exploredDayObj.romaji})
+                  Hari {exploredWeekdayObj.meaning} · ({exploredMonthObj.romaji}{' '}
+                  {exploredDayObj.romaji} {exploredWeekdayObj.romaji})
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={() => speak(`${exploredMonthObj.kana}${exploredDayObj.kana}`)}
+                  onClick={() =>
+                    speak(`${exploredMonthObj.kana}${exploredDayObj.kana}、${exploredWeekdayObj.kana}`)
+                  }
                   className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#18263A] text-[#FCFBF7] text-xs font-extrabold cursor-pointer"
                 >
                   <Volume2 className="w-4 h-4 text-[#D8A85B]" />
-                  Putar Tanggal Ini
+                  Putar Lengkap
                 </button>
                 <button
                   type="button"
@@ -1082,8 +1090,95 @@ export const NumberLabPanel: React.FC<NumberLabPanelProps> = ({ onSaveSession })
                   className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#C83E37] hover:bg-[#B2342E] text-white text-xs font-extrabold cursor-pointer"
                 >
                   <Trophy className="w-4 h-4" />
-                  Kuis Tanggal & Bulan (10 Soal)
+                  Kuis Tanggal &amp; Hari (10 Soal)
                 </button>
+              </div>
+            </div>
+
+            {/* 7 Days of Week (曜日) */}
+            <div className="bg-[#FCFBF7] rounded-2xl border border-[#E5DEC9] p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="text-sm font-extrabold text-[#18263A]">
+                  7 Nama Hari (月〜日 · 曜日) — Klik untuk Dengar &amp; Gabungkan
+                </h4>
+                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#EAF3EE] text-[#2F5B46] border border-[#BFD8CA]">
+                  Hafalkan Elemen: Bulan · Api · Air · Pohon · Emas · Tanah · Matahari
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+                {JAPANESE_DAYS_OF_WEEK.map((w) => {
+                  const selected = exploreWeekday === w.id;
+                  return (
+                    <button
+                      key={w.id}
+                      type="button"
+                      onClick={() => {
+                        setExploreWeekday(w.id);
+                        speak(w.kana);
+                      }}
+                      className={`p-3 rounded-xl border text-left cursor-pointer transition-all ${
+                        selected
+                          ? 'bg-[#18263A] text-[#FCFBF7] border-[#18263A] shadow-xs'
+                          : 'bg-white border-[#E0D8C5] text-[#18263A] hover:border-[#C83E37] hover:bg-[#F9F6EE]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-xs font-extrabold">{w.meaning}</span>
+                        <span
+                          className={`font-jp text-xs font-extrabold px-1.5 py-0.5 rounded ${
+                            selected
+                              ? 'bg-[#C83E37] text-white'
+                              : 'bg-[#F7F0E2] text-[#8E6528]'
+                          }`}
+                        >
+                          {w.shortKanji}
+                        </span>
+                      </div>
+                      <div
+                        className={`font-jp text-xs font-extrabold mt-1.5 ${
+                          selected ? 'text-[#D8A85B]' : 'text-[#C83E37]'
+                        }`}
+                      >
+                        {w.kana}
+                      </div>
+                      <div
+                        className={`text-[10px] mt-0.5 ${
+                          selected ? 'text-[#A8B8CD]' : 'text-[#6E675A]'
+                        }`}
+                      >
+                        {w.element}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Relative Days & Weeks Strip */}
+              <div className="pt-3 border-t border-[#EFE9DC]">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#7A6F5D] mb-2">
+                  Kata Hari &amp; Minggu Sehari-hari (Klik untuk Dengar)
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {RELATIVE_DAYS.map((rel) => (
+                    <button
+                      key={rel.kana}
+                      type="button"
+                      onClick={() => speak(rel.kana)}
+                      className="px-3 py-2 rounded-xl bg-[#F9F6EE] hover:bg-[#EFE9DC] border border-[#E5DEC9] text-left flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-jp text-xs font-extrabold text-[#18263A] truncate">
+                          {rel.kana}{' '}
+                          <span className="font-normal text-[#7A6F5D]">({rel.kanji})</span>
+                        </div>
+                        <div className="text-[11px] font-bold text-[#2F5B46] truncate">
+                          {rel.meaning}
+                        </div>
+                      </div>
+                      <Volume2 className="w-3.5 h-3.5 text-[#C83E37] shrink-0" />
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 

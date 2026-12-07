@@ -80,6 +80,9 @@ export class GeminiLiveVoiceClient {
   private activeSources = new Set<AudioBufferSourceNode>();
   private nextPlayTime = 0;
   private muted = false;
+  private pushToTalkMode = false;
+  private userTalking = false;
+  private pttTailTimer: number | null = null;
   private active = false;
   private setupCompleted = false;
   private pendingInitialPrompt: string | null = null;
@@ -94,9 +97,17 @@ export class GeminiLiveVoiceClient {
     voiceName?: string;
     model?: string;
     initialPrompt?: string;
+    pushToTalk?: boolean;
     callbacks: GeminiLiveCallbacks;
   }): Promise<void> {
-    const { apiKey = '', systemInstruction, voiceName = 'Aoede', callbacks, initialPrompt } = options;
+    const {
+      apiKey = '',
+      systemInstruction,
+      voiceName = 'Aoede',
+      callbacks,
+      initialPrompt,
+      pushToTalk = false,
+    } = options;
     const VALID_LIVE_MODELS = [
       'gemini-3.1-flash-live-preview',
       'gemini-2.5-flash-native-audio-latest',
@@ -109,6 +120,10 @@ export class GeminiLiveVoiceClient {
         : 'gemini-3.1-flash-live-preview';
     this.currentModel = model;
     this.pendingInitialPrompt = initialPrompt || null;
+    this.pushToTalkMode = pushToTalk;
+    this.userTalking = false;
+    // In Push-to-Talk mode, start muted so audio only flows while user holds/activates mic!
+    this.muted = pushToTalk;
 
     // Unlock AudioContext immediately inside user gesture
     try {
@@ -176,10 +191,12 @@ export class GeminiLiveVoiceClient {
           systemInstruction,
           ...(supportsThinkingBudget ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
           realtimeInputConfig: {
-            automaticActivityDetection: {
-              endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_HIGH,
-              silenceDurationMs: 400,
-            },
+            automaticActivityDetection: pushToTalk
+              ? { disabled: true }
+              : {
+                  endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_HIGH,
+                  silenceDurationMs: 400,
+                },
           },
           speechConfig: {
             voiceConfig: {
@@ -203,7 +220,12 @@ export class GeminiLiveVoiceClient {
             // Wait for server setupComplete BEFORE streaming mic audio or sending initial prompt!
             if (msg?.setupComplete && !this.setupCompleted) {
               this.setupCompleted = true;
-              callbacks.onStatusChange('connected', 'Tersambung — Silakan bicara');
+              callbacks.onStatusChange(
+                'connected',
+                this.pushToTalkMode
+                  ? 'Tersambung (Push-to-Talk) — Tahan tombol atau Spasi saat bicara'
+                  : 'Tersambung — Silakan bicara'
+              );
               this.startMicCapture(callbacks).catch(() => {});
               this.flushInitialPrompt();
               return;
@@ -277,12 +299,67 @@ export class GeminiLiveVoiceClient {
           turns: [{ role: 'user', parts: [{ text }] }],
           turnComplete: true,
         });
+      } else if (this.pushToTalkMode) {
+        // When automaticActivityDetection is disabled, explicitly wrap the greeting turn
+        this.session.sendRealtimeInput({ activityStart: {} });
+        this.session.sendRealtimeInput({ text });
+        this.session.sendRealtimeInput({ activityEnd: {} });
       } else {
         this.session.sendRealtimeInput({ text });
       }
     } catch {
       // ignore
     }
+  }
+
+  /**
+   * Push-to-Talk: Opens the mic and sends explicit activityStart so the AI
+   * listens patiently without ever interrupting mid-sentence.
+   */
+  beginUserTurn(): void {
+    if (!this.active || !this.setupCompleted || !this.session || !this.pushToTalkMode) return;
+    if (this.pttTailTimer !== null) {
+      window.clearTimeout(this.pttTailTimer);
+      this.pttTailTimer = null;
+    }
+    if (this.userTalking) return;
+
+    // Stop any residual AI playback immediately so user can speak cleanly
+    this.stopScheduledAudio();
+    this.isPlayingAudio = false;
+    this.userTalking = true;
+    this.muted = false;
+
+    try {
+      this.session.sendRealtimeInput({ activityStart: {} });
+    } catch {
+      // ignore transient errors
+    }
+  }
+
+  /**
+   * Push-to-Talk: Keeps a brief 180ms tail buffer so the final syllable is never clipped,
+   * then mutes mic and sends explicit activityEnd so the AI replies right away.
+   */
+  endUserTurn(): void {
+    if (!this.active || !this.setupCompleted || !this.session || !this.pushToTalkMode) return;
+    if (!this.userTalking) return;
+
+    if (this.pttTailTimer !== null) {
+      window.clearTimeout(this.pttTailTimer);
+    }
+
+    this.pttTailTimer = window.setTimeout(() => {
+      this.pttTailTimer = null;
+      if (!this.active || !this.session || !this.userTalking) return;
+      this.muted = true;
+      this.userTalking = false;
+      try {
+        this.session.sendRealtimeInput({ activityEnd: {} });
+      } catch {
+        // ignore
+      }
+    }, 180);
   }
 
   private emitThrottledVolume(
@@ -458,6 +535,11 @@ export class GeminiLiveVoiceClient {
     this.active = false;
     this.setupCompleted = false;
     this.isPlayingAudio = false;
+    this.userTalking = false;
+    if (this.pttTailTimer !== null) {
+      window.clearTimeout(this.pttTailTimer);
+      this.pttTailTimer = null;
+    }
     this.stopScheduledAudio();
     if (this.workletNode) {
       this.workletNode.port.onmessage = null;

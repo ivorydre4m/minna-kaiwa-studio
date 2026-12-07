@@ -15,6 +15,7 @@ import {
   Sun,
   Moon,
   Download,
+  Smartphone,
 } from 'lucide-react';
 import { VoiceKaiwaView } from './components/VoiceKaiwaView';
 import { ChatRoleplayView } from './components/ChatRoleplayView';
@@ -22,6 +23,7 @@ import { MensetsuView } from './components/MensetsuView';
 import { DrillsHubView, DrillSubTab } from './components/DrillsHubView';
 import { GrammarGuideView } from './components/GrammarGuideView';
 import { VocabBankView } from './components/VocabBankView';
+import { DownloadApkView } from './components/DownloadApkView';
 import { SettingsModal } from './components/SettingsModal';
 import { HelpModal } from './components/HelpModal';
 import { SessionRecord, VocabItem, WeakWordEntry } from './data/types';
@@ -39,7 +41,7 @@ import {
   removeWeakWord,
 } from './services/weakWordsStore';
 
-type ActiveTab = 'voice' | 'chat' | 'mensetsu' | 'drills' | 'grammar' | 'vocab';
+type ActiveTab = 'voice' | 'chat' | 'mensetsu' | 'drills' | 'grammar' | 'vocab' | 'apk';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -50,7 +52,7 @@ export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
     try {
       const param = new URLSearchParams(window.location.search).get('tab');
-      if (param && ['voice', 'chat', 'mensetsu', 'drills', 'grammar', 'vocab'].includes(param)) {
+      if (param && ['voice', 'chat', 'mensetsu', 'drills', 'grammar', 'vocab', 'apk'].includes(param)) {
         return param as ActiveTab;
       }
     } catch {
@@ -290,6 +292,14 @@ export function App() {
       desc: 'Grafik, kata & Bab 1–50',
       icon: <BookMarked className="w-4 h-4" />,
       badge: vocabList.length > 0 ? vocabList.length : undefined,
+    },
+    {
+      id: 'apk',
+      label: 'Unduh Versi APK',
+      shortLabel: 'APK',
+      kanji: '携帯',
+      desc: 'Aplikasi Android full-screen',
+      icon: <Smartphone className="w-4 h-4" />,
     },
   ];
 
@@ -678,13 +688,20 @@ export function App() {
               onPracticeWeakWords={handlePracticeWeakWords}
             />
           )}
+
+          {activeTab === 'apk' && (
+            <DownloadApkView
+              canInstallPwa={Boolean(installPrompt)}
+              onInstallPwa={handleInstallApp}
+            />
+          )}
         </div>
       </main>
 
       {/* MOBILE FLOATING DARK INDIGO DOCK (<lg) */}
       <div className="lg:hidden fixed bottom-3 inset-x-2 z-30 pointer-events-none">
-        <nav className="pointer-events-auto max-w-md mx-auto bg-[#18263A]/95 backdrop-blur-md border border-white/15 rounded-2xl shadow-xl shadow-black/20 p-1">
-          <div className="grid grid-cols-6 gap-0.5">
+        <nav className="pointer-events-auto max-w-lg mx-auto bg-[#18263A]/95 backdrop-blur-md border border-white/15 rounded-2xl shadow-xl shadow-black/20 p-1">
+          <div className="grid grid-cols-7 gap-0.5">
             {NAV_ITEMS.map((item) => {
               const isActive = activeTab === item.id;
               return (
@@ -692,7 +709,7 @@ export function App() {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`relative flex flex-col items-center justify-center py-2 px-0.5 rounded-xl text-[10px] font-bold transition-all cursor-pointer ${
+                  className={`relative flex flex-col items-center justify-center py-2 px-0.5 rounded-xl text-[9px] sm:text-[10px] font-bold transition-all cursor-pointer ${
                     isActive
                       ? 'bg-[#FCFBF7] text-[#18263A]'
                       : 'text-[#B2C2D8] hover:text-white'

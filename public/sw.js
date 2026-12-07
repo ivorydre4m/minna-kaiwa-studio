@@ -1,7 +1,7 @@
 // MinnaKaiwa Studio — Network-First Auto-Updating Service Worker for PWA & Android TWA
 // Guarantees every GitHub -> Vercel update appears immediately inside the Android APK!
 
-const CACHE_NAME = 'minnakaiwa-shell-v1';
+const CACHE_NAME = 'minnakaiwa-shell-v2';
 const STATIC_ASSETS = [
   '/',
   '/manifest.webmanifest',
@@ -40,11 +40,13 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // Never intercept API calls, cross-origin Live WebSockets, or well-known verification files
+  // Never intercept API calls, cross-origin Live WebSockets, well-known verification files, or APK downloads
   if (
     url.origin !== self.location.origin ||
     url.pathname.startsWith('/api/') ||
-    url.pathname.startsWith('/.well-known/')
+    url.pathname.startsWith('/.well-known/') ||
+    url.pathname.startsWith('/downloads/') ||
+    url.pathname.endsWith('.apk')
   ) {
     return;
   }

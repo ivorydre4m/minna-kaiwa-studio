@@ -297,3 +297,39 @@ export function fetchStoryAudio(params: {
   storyAudioClientCache.set(key, promise);
   return promise;
 }
+
+/**
+ * Plays natural Neural Japanese voice (ja-JP-NanamiNeural / ja-JP-KeitaNeural, 0 Gemini quota!)
+ * via /api/story-tts, with seamless fallback to offline Web Speech API if unreachable.
+ */
+export async function speakJapaneseNeural(
+  text: string,
+  rate = 1.0,
+  gender: 'male' | 'female' = 'female'
+): Promise<void> {
+  const clean = stripFurigana(text).trim();
+  if (typeof window === 'undefined' || !clean) return;
+
+  if (currentAudioEl) {
+    currentAudioEl.pause();
+    currentAudioEl = null;
+  }
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+  }
+
+  try {
+    const clip = await fetchStoryAudio({ text: clean, lang: 'ja', gender });
+    if (clip?.audioUrl) {
+      const audio = new Audio(clip.audioUrl);
+      audio.playbackRate = Math.max(0.55, Math.min(1.4, rate));
+      currentAudioEl = audio;
+      await audio.play();
+      return;
+    }
+  } catch {
+    // fallback below
+  }
+
+  fallbackWebSpeech(clean, rate);
+}

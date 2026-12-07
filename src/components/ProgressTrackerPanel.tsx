@@ -15,6 +15,8 @@ import {
   Volume2,
   Play,
   X,
+  Layers,
+  PenTool,
 } from 'lucide-react';
 import { SessionRecord, SessionRecordType, WeakWordEntry } from '../data/types';
 import { computeDailyStreak } from '../services/progressStore';
@@ -68,6 +70,18 @@ const TYPE_META: Record<
     color: '#C83E37',
     bg: 'bg-[#FBECEB] text-[#9B2C26] border-[#ECC1BE]',
     icon: <Zap className="w-3.5 h-3.5" />,
+  },
+  flashcard: {
+    label: 'Flashcard SRS',
+    color: '#2563EB',
+    bg: 'bg-[#E9EEF5] text-[#18263A] border-[#C6D2E3]',
+    icon: <Layers className="w-3.5 h-3.5" />,
+  },
+  kanji: {
+    label: 'Kanji',
+    color: '#7C3AED',
+    bg: 'bg-[#F7F0E2] text-[#7A541C] border-[#E6D5B4]',
+    icon: <PenTool className="w-3.5 h-3.5" />,
   },
 };
 
@@ -160,7 +174,7 @@ export const ProgressTrackerPanel: React.FC<ProgressTrackerPanelProps> = ({
       {/* Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1.5">
-          {(['all', 'kaiwa', 'mensetsu', 'henkan', 'kotoba', 'partikel', 'susun'] as const).map((f) => (
+          {(['all', 'kaiwa', 'mensetsu', 'flashcard', 'kanji', 'henkan', 'kotoba', 'partikel', 'susun'] as const).map((f) => (
             <button
               key={f}
               type="button"

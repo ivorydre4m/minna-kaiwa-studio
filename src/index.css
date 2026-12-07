@@ -296,6 +296,31 @@ html.dark .story-stage-grid {
   background-size: 20px 20px;
 }
 
+/* 3D Flip Flashcard Utilities */
+.flip-perspective {
+  perspective: 1200px;
+}
+
+.flip-card-inner {
+  position: relative;
+  width: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.flip-card-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.flip-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flip-face-back {
+  transform: rotateY(180deg);
+}
+
 /* Warm parchment / Sumi scrollbars */
 ::-webkit-scrollbar {
   width: 6px;

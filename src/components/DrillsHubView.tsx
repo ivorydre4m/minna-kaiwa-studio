@@ -1,12 +1,16 @@
-import React from 'react';
-import { RefreshCw, Languages, Sparkles, Puzzle, Zap } from 'lucide-react';
+import React, { useMemo } from 'react';
+import { RefreshCw, Languages, Sparkles, Puzzle, Zap, Layers, PenTool } from 'lucide-react';
+import { FlashcardSrsPanel } from './FlashcardSrsPanel';
+import { KanjiStudioPanel } from './KanjiStudioPanel';
 import { HenkanQuizPanel } from './HenkanQuizPanel';
 import { KotobaQuizPanel } from './KotobaQuizPanel';
 import { ParticleQuizPanel } from './ParticleQuizPanel';
 import { SusunKalimatView } from './SusunKalimatView';
 import { SessionRecord, WeakWordEntry } from '../data/types';
+import { getFlatKotobaList } from '../data/kotobaExtractor';
+import { getSrsSummary, loadSrsStore } from '../services/srsStore';
 
-export type DrillSubTab = 'henkan' | 'kotoba' | 'partikel' | 'susun';
+export type DrillSubTab = 'flashcard' | 'kanji' | 'henkan' | 'kotoba' | 'partikel' | 'susun';
 
 interface DrillsHubViewProps {
   activeSubTab: DrillSubTab;
@@ -24,7 +28,7 @@ interface DrillsHubViewProps {
     reading: string;
     meaning: string;
     bab: number;
-    category: 'kotoba' | 'henkan' | 'partikel';
+    category: 'kotoba' | 'henkan' | 'partikel' | 'kanji';
     isCorrect: boolean;
   }) => void;
   onOpenSettings: () => void;
@@ -45,6 +49,10 @@ export const DrillsHubView: React.FC<DrillsHubViewProps> = ({
   onOpenSettings,
 }) => {
   const weakKotobaCount = weakWords.filter((w) => w.category === 'kotoba').length;
+  const dueSrsCount = useMemo(() => {
+    const kotobaIds = getFlatKotobaList().map((k) => k.id);
+    return getSrsSummary(loadSrsStore(), kotobaIds).dueCount;
+  }, [activeSubTab]);
 
   const tabs: {
     id: DrillSubTab;
@@ -55,8 +63,24 @@ export const DrillsHubView: React.FC<DrillsHubViewProps> = ({
     icon: React.ReactNode;
   }[] = [
     {
+      id: 'flashcard',
+      label: 'Flashcard SRS',
+      jp: '暗記カード',
+      badge: dueSrsCount > 0 ? `${dueSrsCount} Due` : '0-Kuota',
+      isOffline: true,
+      icon: <Layers className="w-4 h-4" />,
+    },
+    {
+      id: 'kanji',
+      label: 'Kanji & Tulis',
+      jp: '漢字練習',
+      badge: '0-Kuota',
+      isOffline: true,
+      icon: <PenTool className="w-4 h-4" />,
+    },
+    {
       id: 'henkan',
-      label: 'Henkan (Konjugasi)',
+      label: 'Henkan',
       jp: '変換',
       badge: '0-Kuota',
       isOffline: true,
@@ -99,12 +123,13 @@ export const DrillsHubView: React.FC<DrillsHubViewProps> = ({
               Pusat Latihan Terpadu · 特訓スタジオ
             </div>
             <h2 className="text-xl sm:text-2xl font-extrabold text-[#18263A]">
-              Latihan & Kuis Interaktif
+              Latihan, Flashcard SRS & Kanji Studio
             </h2>
             <p className="text-xs sm:text-sm text-[#6E675A] mt-1">
-              Latih perubahan kata kerja/sifat (Henkan), kosakata + listening, partikel rumpang{' '}
-              <strong className="text-[#2F5B46]">100% bebas kuota API</strong>, hingga kuis susun
-              kalimat 2 arah.
+              Hafalan jangka panjang ala Anki (<strong>Flashcard SRS</strong>),{' '}
+              <strong>Kanji N5–N4 + Papan Tulis</strong>, <strong>Henkan</strong>,{' '}
+              <strong>Kotoba</strong>, dan <strong>Partikel Cloze</strong>{' '}
+              <strong className="text-[#2F5B46]">100% bebas kuota API</strong>, plus Susun Kalimat 2 arah.
             </p>
           </div>
           <span className="hanko-stamp px-2.5 py-1.5 rounded text-sm font-bold shrink-0">
@@ -112,8 +137,8 @@ export const DrillsHubView: React.FC<DrillsHubViewProps> = ({
           </span>
         </div>
 
-        {/* 4 Drill Tabs */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 mt-5">
+        {/* 6 Drill Tabs */}
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2 mt-5">
           {tabs.map((t) => {
             const active = activeSubTab === t.id;
             return (
@@ -127,10 +152,10 @@ export const DrillsHubView: React.FC<DrillsHubViewProps> = ({
                     : 'bg-white text-[#18263A] border-[#E0D8C5] hover:border-[#18263A]/40 hover:bg-[#F9F6EE]'
                 }`}
               >
-                <div className="flex items-center justify-between gap-1.5">
+                <div className="flex items-center justify-between gap-1">
                   <span className={active ? 'text-[#D8A85B]' : 'text-[#C83E37]'}>{t.icon}</span>
                   <span
-                    className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
                       active
                         ? 'bg-white/15 text-[#D8A85B]'
                         : t.isOffline
@@ -141,11 +166,9 @@ export const DrillsHubView: React.FC<DrillsHubViewProps> = ({
                     {t.badge}
                   </span>
                 </div>
-                <div className="text-xs sm:text-sm font-extrabold mt-2 leading-tight">
-                  {t.label}
-                </div>
+                <div className="text-xs font-extrabold mt-2 leading-tight truncate">{t.label}</div>
                 <div
-                  className={`text-[11px] font-jp mt-0.5 ${
+                  className={`text-[10px] font-jp mt-0.5 ${
                     active ? 'text-[#A8B8CD]' : 'text-[#8C8474]'
                   }`}
                 >
@@ -158,6 +181,24 @@ export const DrillsHubView: React.FC<DrillsHubViewProps> = ({
       </div>
 
       {/* Sub-view Body */}
+      {activeSubTab === 'flashcard' && (
+        <FlashcardSrsPanel
+          fromBab={fromBab}
+          toBab={toBab}
+          onChangeBab={onChangeBab}
+          weakWords={weakWords}
+          onSaveSession={onSaveSession}
+          onRecordWordAttempt={onRecordWordAttempt}
+        />
+      )}
+
+      {activeSubTab === 'kanji' && (
+        <KanjiStudioPanel
+          onSaveSession={onSaveSession}
+          onRecordWordAttempt={onRecordWordAttempt}
+        />
+      )}
+
       {activeSubTab === 'henkan' && (
         <HenkanQuizPanel
           fromBab={fromBab}

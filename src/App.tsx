@@ -42,7 +42,7 @@ type ActiveTab = 'voice' | 'chat' | 'mensetsu' | 'drills' | 'grammar' | 'vocab';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('voice');
-  const [drillSubTab, setDrillSubTab] = useState<DrillSubTab>('henkan');
+  const [drillSubTab, setDrillSubTab] = useState<DrillSubTab>('flashcard');
   const [kotobaWeakTrigger, setKotobaWeakTrigger] = useState<number>(0);
   const [fromBab, setFromBab] = useState<number>(1);
   const [toBab, setToBab] = useState<number>(5);
@@ -119,7 +119,7 @@ export function App() {
     reading: string;
     meaning: string;
     bab: number;
-    category: 'kotoba' | 'henkan' | 'partikel';
+    category: 'kotoba' | 'henkan' | 'partikel' | 'kanji';
     isCorrect: boolean;
   }) => {
     setWeakWords(recordWordAttempt(params));
@@ -237,7 +237,7 @@ export function App() {
       label: 'Latihan & Kuis',
       shortLabel: 'Latihan',
       kanji: '特訓',
-      desc: 'Henkan, Kotoba, Partikel & Susun',
+      desc: 'Flashcard SRS, Kanji, Henkan & Kuis',
       icon: <Zap className="w-4 h-4" />,
       badge: weakWords.length > 0 ? weakWords.length : undefined,
     },

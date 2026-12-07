@@ -18,7 +18,7 @@ export function recordWordAttempt(params: {
   reading: string;
   meaning: string;
   bab: number;
-  category: 'kotoba' | 'henkan' | 'partikel';
+  category: 'kotoba' | 'henkan' | 'partikel' | 'kanji';
   isCorrect: boolean;
 }): WeakWordEntry[] {
   const list = loadWeakWords();

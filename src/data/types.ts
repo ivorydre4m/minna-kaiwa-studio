@@ -106,7 +106,15 @@ export interface SusunQuestion {
   explanation: string;
 }
 
-export type SessionRecordType = 'kaiwa' | 'mensetsu' | 'susun' | 'henkan' | 'kotoba' | 'partikel';
+export type SessionRecordType =
+  | 'kaiwa'
+  | 'mensetsu'
+  | 'susun'
+  | 'henkan'
+  | 'kotoba'
+  | 'partikel'
+  | 'flashcard'
+  | 'kanji';
 
 export interface WeakWordEntry {
   id: string;
@@ -114,7 +122,7 @@ export interface WeakWordEntry {
   reading: string;
   meaning: string;
   bab: number;
-  category: 'kotoba' | 'henkan' | 'partikel';
+  category: 'kotoba' | 'henkan' | 'partikel' | 'kanji';
   wrongCount: number;
   correctCount: number;
   lastPracticed: number;

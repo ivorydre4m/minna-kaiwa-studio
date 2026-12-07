@@ -1,0 +1,53 @@
+{
+  "id": "/",
+  "name": "MinnaKaiwa Studio — Belajar Bahasa Jepang & Mensetsu",
+  "short_name": "MinnaKaiwa",
+  "description": "Studio latihan percakapan bahasa Jepang (Kaiwa AI Push-to-Talk), Simulasi Mensetsu 50 soal, Animasi Visual 73 Episode, Flashcard SRS, 613 Kanji & Goresan.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait-primary",
+  "background_color": "#18263A",
+  "theme_color": "#18263A",
+  "lang": "id",
+  "dir": "ltr",
+  "categories": ["education", "productivity"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Studio Voice Kaiwa",
+      "short_name": "Kaiwa",
+      "url": "/?tab=voice"
+    },
+    {
+      "name": "Latihan & 613 Kanji",
+      "short_name": "Latihan",
+      "url": "/?tab=drills"
+    },
+    {
+      "name": "Bunpou & Animasi Visual",
+      "short_name": "Bunpou",
+      "url": "/?tab=grammar"
+    }
+  ]
+}

@@ -14,6 +14,7 @@ import {
   Compass,
   Sun,
   Moon,
+  Download,
 } from 'lucide-react';
 import { VoiceKaiwaView } from './components/VoiceKaiwaView';
 import { ChatRoleplayView } from './components/ChatRoleplayView';
@@ -40,8 +41,24 @@ import {
 
 type ActiveTab = 'voice' | 'chat' | 'mensetsu' | 'drills' | 'grammar' | 'vocab';
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
 export function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('voice');
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
+    try {
+      const param = new URLSearchParams(window.location.search).get('tab');
+      if (param && ['voice', 'chat', 'mensetsu', 'drills', 'grammar', 'vocab'].includes(param)) {
+        return param as ActiveTab;
+      }
+    } catch {
+      // ignore
+    }
+    return 'voice';
+  });
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [drillSubTab, setDrillSubTab] = useState<DrillSubTab>('flashcard');
   const [kotobaWeakTrigger, setKotobaWeakTrigger] = useState<number>(0);
   const [fromBab, setFromBab] = useState<number>(1);
@@ -149,7 +166,23 @@ export function App() {
     checkServerHealth().then((h) => {
       setHasServerKey(h.hasServerKey);
     });
+
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall);
   }, []);
+
+  const handleInstallApp = async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const res = await installPrompt.userChoice;
+    if (res.outcome === 'accepted') {
+      setInstallPrompt(null);
+    }
+  };
 
   const isApiReady = Boolean(apiKey || hasServerKey);
 
@@ -415,6 +448,17 @@ export function App() {
             <HelpCircle className="w-3.5 h-3.5 text-[#D8A85B]" />
             Panduan Penggunaan
           </button>
+
+          {installPrompt && (
+            <button
+              type="button"
+              onClick={handleInstallApp}
+              className="w-full px-3.5 py-2 rounded-xl bg-[#C83E37] hover:bg-[#DC4B43] text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-sm"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Install Aplikasi (HP/PC)
+            </button>
+          )}
         </div>
       </aside>
 
@@ -440,6 +484,17 @@ export function App() {
           </button>
 
           <div className="flex items-center gap-1.5">
+            {installPrompt && (
+              <button
+                type="button"
+                onClick={handleInstallApp}
+                className="px-2 py-1.5 rounded-lg bg-[#C83E37] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                title="Install Aplikasi di HP"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Install
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}

@@ -17,6 +17,7 @@ import {
   X,
   Layers,
   PenTool,
+  GraduationCap,
 } from 'lucide-react';
 import { SessionRecord, SessionRecordType, WeakWordEntry } from '../data/types';
 import { computeDailyStreak } from '../services/progressStore';
@@ -82,6 +83,12 @@ const TYPE_META: Record<
     color: '#7C3AED',
     bg: 'bg-[#F7F0E2] text-[#7A541C] border-[#E6D5B4]',
     icon: <PenTool className="w-3.5 h-3.5" />,
+  },
+  'dari-awal': {
+    label: 'Dari Awal',
+    color: '#C83E37',
+    bg: 'bg-[#FBECEB] text-[#A8322C] border-[#ECC1BE]',
+    icon: <GraduationCap className="w-3.5 h-3.5" />,
   },
 };
 

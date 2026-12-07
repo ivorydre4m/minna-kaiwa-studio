@@ -35,6 +35,7 @@ interface GrammarGuideViewProps {
   chatModel: string;
   onOpenSettings: () => void;
   onStartParticleQuiz?: () => void;
+  initialBab?: number;
 }
 
 const QUICK_AI_PROMPTS = [
@@ -51,6 +52,7 @@ export const GrammarGuideView: React.FC<GrammarGuideViewProps> = ({
   chatModel,
   onOpenSettings,
   onStartParticleQuiz,
+  initialBab,
 }) => {
   const [subTab, setSubTab] = useState<'bunpou' | 'particles' | 'ask'>('bunpou');
   const [showFurigana, setShowFurigana] = useState(true);
@@ -59,7 +61,7 @@ export const GrammarGuideView: React.FC<GrammarGuideViewProps> = ({
   // Bunpou per Bab state
   const [levelFilter, setLevelFilter] = useState<'ALL' | 'N5' | 'N4'>('ALL');
   const [bunpouSearch, setBunpouSearch] = useState('');
-  const [selectedBab, setSelectedBab] = useState<number>(1);
+  const [selectedBab, setSelectedBab] = useState<number>(initialBab || 1);
 
   // Particle encyclopedia state
   const [particleSearch, setParticleSearch] = useState('');

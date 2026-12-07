@@ -44,7 +44,7 @@
       "destination": "/api"
     },
     {
-      "source": "/((?!api/|assets/|icons/|downloads/|\\.well-known/|manifest\\.webmanifest|sw\\.js|kanji-strokes\\.json|audio-worklet-processor\\.js).*)",
+      "source": "/((?!api/|assets/|icons/|downloads/|\\.well-known/|manifest\\.webmanifest|sw\\.js|kanji-strokes\\.json|kana-strokes\\.json|audio-worklet-processor\\.js).*)",
       "destination": "/index.html"
     }
   ]

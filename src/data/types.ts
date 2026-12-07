@@ -114,7 +114,8 @@ export type SessionRecordType =
   | 'kotoba'
   | 'partikel'
   | 'flashcard'
-  | 'kanji';
+  | 'kanji'
+  | 'dari-awal';
 
 export interface WeakWordEntry {
   id: string;

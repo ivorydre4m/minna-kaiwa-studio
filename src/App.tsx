@@ -16,7 +16,9 @@ import {
   Moon,
   Download,
   Smartphone,
+  GraduationCap,
 } from 'lucide-react';
+import { DariAwalView } from './components/DariAwalView';
 import { VoiceKaiwaView } from './components/VoiceKaiwaView';
 import { ChatRoleplayView } from './components/ChatRoleplayView';
 import { MensetsuView } from './components/MensetsuView';
@@ -27,6 +29,7 @@ import { DownloadApkView } from './components/DownloadApkView';
 import { SettingsModal } from './components/SettingsModal';
 import { HelpModal } from './components/HelpModal';
 import { SessionRecord, VocabItem, WeakWordEntry } from './data/types';
+import { StageMissionTarget } from './data/dariAwalData';
 import { checkServerHealth } from './services/api';
 import {
   clearSessionHistory,
@@ -41,7 +44,7 @@ import {
   removeWeakWord,
 } from './services/weakWordsStore';
 
-type ActiveTab = 'voice' | 'chat' | 'mensetsu' | 'drills' | 'grammar' | 'vocab' | 'apk';
+type ActiveTab = 'start' | 'voice' | 'chat' | 'mensetsu' | 'drills' | 'grammar' | 'vocab' | 'apk';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -52,14 +55,21 @@ export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
     try {
       const param = new URLSearchParams(window.location.search).get('tab');
-      if (param && ['voice', 'chat', 'mensetsu', 'drills', 'grammar', 'vocab', 'apk'].includes(param)) {
+      if (
+        param &&
+        ['start', 'voice', 'chat', 'mensetsu', 'drills', 'grammar', 'vocab', 'apk'].includes(param)
+      ) {
         return param as ActiveTab;
       }
+      // Brand-new visitors with no prior sessions start cleanly on "Dari Awal"
+      const hasSessions = Boolean(localStorage.getItem('minnakaiwa_sessions'));
+      if (!hasSessions) return 'start';
     } catch {
       // ignore
     }
     return 'voice';
   });
+  const [grammarTargetBab, setGrammarTargetBab] = useState<number>(1);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [drillSubTab, setDrillSubTab] = useState<DrillSubTab>('flashcard');
   const [kotobaWeakTrigger, setKotobaWeakTrigger] = useState<number>(0);
@@ -164,6 +174,38 @@ export function App() {
     setActiveTab('drills');
   };
 
+  const handleNavigateFromDariAwal = (target: StageMissionTarget) => {
+    if (target.kind === 'grammar') {
+      if (target.bab) setGrammarTargetBab(target.bab);
+      setActiveTab('grammar');
+      return;
+    }
+    if (target.kind === 'drills') {
+      if (target.fromBab !== undefined && target.toBab !== undefined) {
+        setFromBab(target.fromBab);
+        setToBab(target.toBab);
+      }
+      setDrillSubTab(target.subTab);
+      setActiveTab('drills');
+      return;
+    }
+    if (target.kind === 'voice') {
+      setFromBab(target.fromBab);
+      setToBab(target.toBab);
+      setActiveTab('voice');
+      return;
+    }
+    if (target.kind === 'chat') {
+      setFromBab(target.fromBab);
+      setToBab(target.toBab);
+      setActiveTab('chat');
+      return;
+    }
+    if (target.kind === 'mensetsu') {
+      setActiveTab('mensetsu');
+    }
+  };
+
   useEffect(() => {
     checkServerHealth().then((h) => {
       setHasServerKey(h.hasServerKey);
@@ -243,6 +285,14 @@ export function App() {
     icon: React.ReactNode;
     badge?: number;
   }[] = [
+    {
+      id: 'start',
+      label: 'Dari Awal',
+      shortLabel: 'Awal',
+      kanji: '入門',
+      desc: 'Alur 0 → Hiragana → N4',
+      icon: <GraduationCap className="w-4 h-4" />,
+    },
     {
       id: 'voice',
       label: 'Studio Kaiwa',
@@ -494,6 +544,19 @@ export function App() {
           </button>
 
           <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setActiveTab('apk')}
+              className={`px-2 py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 border cursor-pointer ${
+                activeTab === 'apk'
+                  ? 'bg-[#18263A] text-[#FCFBF7] border-[#18263A]'
+                  : 'bg-[#FCFBF7] text-[#18263A] border-[#E0D8C5] hover:bg-[#EFE9DC]'
+              }`}
+              title="Unduh Versi APK Android"
+            >
+              <Smartphone className="w-3.5 h-3.5 text-[#C83E37]" />
+              APK
+            </button>
             {installPrompt && (
               <button
                 type="button"
@@ -599,6 +662,13 @@ export function App() {
         </div>
 
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-7 pb-28 lg:pb-12">
+          {activeTab === 'start' && (
+            <DariAwalView
+              onNavigateTarget={handleNavigateFromDariAwal}
+              onSaveSession={handleSaveSession}
+            />
+          )}
+
           {activeTab === 'voice' && (
             <VoiceKaiwaView
               fromBab={fromBab}
@@ -667,10 +737,12 @@ export function App() {
 
           {activeTab === 'grammar' && (
             <GrammarGuideView
+              key={`grammar-${grammarTargetBab}`}
               apiKey={apiKey}
               chatModel={chatModel}
               onOpenSettings={() => setSettingsOpen(true)}
               onStartParticleQuiz={handleStartParticleQuiz}
+              initialBab={grammarTargetBab}
             />
           )}
 
@@ -698,11 +770,11 @@ export function App() {
         </div>
       </main>
 
-      {/* MOBILE FLOATING DARK INDIGO DOCK (<lg) */}
+      {/* MOBILE FLOATING DARK INDIGO DOCK (<lg) — 7 core study spaces, APK is in mobile header */}
       <div className="lg:hidden fixed bottom-3 inset-x-2 z-30 pointer-events-none">
         <nav className="pointer-events-auto max-w-lg mx-auto bg-[#18263A]/95 backdrop-blur-md border border-white/15 rounded-2xl shadow-xl shadow-black/20 p-1">
           <div className="grid grid-cols-7 gap-0.5">
-            {NAV_ITEMS.map((item) => {
+            {NAV_ITEMS.filter((item) => item.id !== 'apk').map((item) => {
               const isActive = activeTab === item.id;
               return (
                 <button

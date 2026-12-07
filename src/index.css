@@ -186,6 +186,9 @@ html.dark .hover\:bg-\[\#EFE9DC\]:hover {
 html.dark svg text {
   fill: #CBD5E4;
 }
+html.dark svg text[fill="#FFFFFF"] {
+  fill: #FFFFFF !important;
+}
 html.dark svg line[stroke="#E5DEC9"] {
   stroke: #26344B !important;
 }
@@ -319,6 +322,39 @@ html.dark .story-stage-grid {
 
 .flip-face-back {
   transform: rotateY(180deg);
+}
+
+/* KanjiVG Step-by-Step Stroke Animation */
+@keyframes kanji-stroke-draw {
+  from {
+    stroke-dashoffset: 180;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes kanji-dot-pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.26);
+    opacity: 0.78;
+  }
+}
+
+.kanji-stroke-animate {
+  stroke-dasharray: 180;
+  stroke-dashoffset: 180;
+  animation: kanji-stroke-draw 0.55s cubic-bezier(0.25, 0.8, 0.25, 1) forwards;
+}
+
+.kanji-dot-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: kanji-dot-pulse 1.25s ease-in-out infinite;
 }
 
 /* Warm parchment / Sumi scrollbars */

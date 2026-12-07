@@ -18,6 +18,7 @@ import {
   Layers,
   PenTool,
   GraduationCap,
+  Calculator,
 } from 'lucide-react';
 import { SessionRecord, SessionRecordType, WeakWordEntry } from '../data/types';
 import { computeDailyStreak } from '../services/progressStore';
@@ -89,6 +90,12 @@ const TYPE_META: Record<
     color: '#C83E37',
     bg: 'bg-[#FBECEB] text-[#A8322C] border-[#ECC1BE]',
     icon: <GraduationCap className="w-3.5 h-3.5" />,
+  },
+  angka: {
+    label: 'Angka & Kasir',
+    color: '#2F5B46',
+    bg: 'bg-[#EAF3EE] text-[#2F5B46] border-[#BFD8CA]',
+    icon: <Calculator className="w-3.5 h-3.5" />,
   },
 };
 

@@ -1058,6 +1058,27 @@ export const DariAwalView: React.FC<DariAwalViewProps> = ({
                       </div>
                     </div>
                   </div>
+
+                  {/* Direct Link to Full Number & Cashier Lab */}
+                  <div className="rounded-2xl bg-[#EAF3EE] border border-[#BFD8CA] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="text-xs text-[#274F3D]">
+                      <p className="font-extrabold text-[#224737]">
+                        Mau latihan lebih dalam? Coba Lab Angka, Kasir Konbini, Tanggal 1–31 &amp; Counters!
+                      </p>
+                      <p className="mt-0.5">
+                        Simulasi mendengar total harga di kasir Jepang (¥3.850), jam/menit jebakan
+                        (いっぷん・ろっぷん), dan 8 kata bantu bilangan wajib (〜つ・〜人・〜本・〜枚).
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onNavigateTarget({ kind: 'drills', subTab: 'angka' })}
+                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#2F5B46] hover:bg-[#244A38] text-white text-xs font-extrabold shrink-0 cursor-pointer"
+                    >
+                      <span>Buka Lab Angka &amp; Kasir</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               )}
             </div>

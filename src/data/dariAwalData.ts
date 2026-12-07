@@ -47,7 +47,7 @@ export interface DayItem {
 
 export type StageMissionTarget =
   | { kind: 'grammar'; bab?: number }
-  | { kind: 'drills'; subTab: 'flashcard' | 'kanji' | 'henkan' | 'kotoba' | 'partikel' | 'susun'; fromBab?: number; toBab?: number }
+  | { kind: 'drills'; subTab: 'flashcard' | 'kanji' | 'henkan' | 'kotoba' | 'partikel' | 'angka' | 'susun'; fromBab?: number; toBab?: number }
   | { kind: 'voice'; fromBab: number; toBab: number }
   | { kind: 'chat'; fromBab: number; toBab: number }
   | { kind: 'mensetsu' };

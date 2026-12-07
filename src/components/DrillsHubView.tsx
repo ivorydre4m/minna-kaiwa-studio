@@ -1,16 +1,17 @@
 import React, { useMemo } from 'react';
-import { RefreshCw, Languages, Sparkles, Puzzle, Zap, Layers, PenTool } from 'lucide-react';
+import { RefreshCw, Languages, Sparkles, Puzzle, Zap, Layers, PenTool, Calculator } from 'lucide-react';
 import { FlashcardSrsPanel } from './FlashcardSrsPanel';
 import { KanjiStudioPanel } from './KanjiStudioPanel';
 import { HenkanQuizPanel } from './HenkanQuizPanel';
 import { KotobaQuizPanel } from './KotobaQuizPanel';
 import { ParticleQuizPanel } from './ParticleQuizPanel';
+import { NumberLabPanel } from './NumberLabPanel';
 import { SusunKalimatView } from './SusunKalimatView';
 import { SessionRecord, WeakWordEntry } from '../data/types';
 import { getFlatKotobaList } from '../data/kotobaExtractor';
 import { getSrsSummary, loadSrsStore } from '../services/srsStore';
 
-export type DrillSubTab = 'flashcard' | 'kanji' | 'henkan' | 'kotoba' | 'partikel' | 'susun';
+export type DrillSubTab = 'flashcard' | 'kanji' | 'henkan' | 'kotoba' | 'partikel' | 'angka' | 'susun';
 
 interface DrillsHubViewProps {
   activeSubTab: DrillSubTab;
@@ -103,6 +104,14 @@ export const DrillsHubView: React.FC<DrillsHubViewProps> = ({
       icon: <Zap className="w-4 h-4" />,
     },
     {
+      id: 'angka',
+      label: 'Angka & Kasir',
+      jp: '数字・レジ',
+      badge: '0-Kuota',
+      isOffline: true,
+      icon: <Calculator className="w-4 h-4" />,
+    },
+    {
       id: 'susun',
       label: 'Susun Kalimat',
       jp: '作文',
@@ -137,8 +146,8 @@ export const DrillsHubView: React.FC<DrillsHubViewProps> = ({
           </span>
         </div>
 
-        {/* 6 Drill Tabs */}
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2 mt-5">
+        {/* 7 Drill Tabs */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 mt-5">
           {tabs.map((t) => {
             const active = activeSubTab === t.id;
             return (
@@ -226,6 +235,10 @@ export const DrillsHubView: React.FC<DrillsHubViewProps> = ({
           onSaveSession={onSaveSession}
           onRecordWordAttempt={onRecordWordAttempt}
         />
+      )}
+
+      {activeSubTab === 'angka' && (
+        <NumberLabPanel onSaveSession={onSaveSession} />
       )}
 
       {activeSubTab === 'susun' && (

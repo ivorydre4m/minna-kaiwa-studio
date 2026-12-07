@@ -82,6 +82,7 @@ export class GeminiLiveVoiceClient {
   private muted = false;
   private pushToTalkMode = false;
   private userTalking = false;
+  private sentAudioInTurn = false;
   private pttTailTimer: number | null = null;
   private active = false;
   private setupCompleted = false;
@@ -299,12 +300,9 @@ export class GeminiLiveVoiceClient {
           turns: [{ role: 'user', parts: [{ text }] }],
           turnComplete: true,
         });
-      } else if (this.pushToTalkMode) {
-        // When automaticActivityDetection is disabled, explicitly wrap the greeting turn
-        this.session.sendRealtimeInput({ activityStart: {} });
-        this.session.sendRealtimeInput({ text });
-        this.session.sendRealtimeInput({ activityEnd: {} });
       } else {
+        // Plain text input works cleanly even when automaticActivityDetection is disabled;
+        // wrapping text inside activityStart/activityEnd triggers 1007 Precondition check failed.
         this.session.sendRealtimeInput({ text });
       }
     } catch {
@@ -328,6 +326,7 @@ export class GeminiLiveVoiceClient {
     this.stopScheduledAudio();
     this.isPlayingAudio = false;
     this.userTalking = true;
+    this.sentAudioInTurn = false;
     this.muted = false;
 
     try {
@@ -352,8 +351,25 @@ export class GeminiLiveVoiceClient {
     this.pttTailTimer = window.setTimeout(() => {
       this.pttTailTimer = null;
       if (!this.active || !this.session || !this.userTalking) return;
+
+      // Guard against accidental ultra-short taps before any PCM chunk was transmitted
+      if (!this.sentAudioInTurn) {
+        const silentPcm = new ArrayBuffer(3200); // 100ms silent 16kHz PCM16
+        try {
+          this.session.sendRealtimeInput({
+            audio: {
+              data: arrayBufferToBase64(silentPcm),
+              mimeType: 'audio/pcm;rate=16000',
+            },
+          });
+        } catch {
+          // ignore
+        }
+      }
+
       this.muted = true;
       this.userTalking = false;
+      this.sentAudioInTurn = false;
       try {
         this.session.sendRealtimeInput({ activityEnd: {} });
       } catch {
@@ -383,6 +399,7 @@ export class GeminiLiveVoiceClient {
           mimeType: 'audio/pcm;rate=16000',
         },
       });
+      this.sentAudioInTurn = true;
     } catch {
       // ignore transient errors when closing
     }

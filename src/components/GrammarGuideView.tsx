@@ -12,12 +12,22 @@ import {
   Layers,
   AlertTriangle,
   Zap,
+  Play,
+  Film,
 } from 'lucide-react';
 import { FULL_BUNPOU_GUIDE } from '../data/bunpouGuide';
 import { PARTICLES_GUIDE } from '../data/particlesGuide';
 import { AiGrammarExplanation } from '../data/types';
 import { explainGrammarWithAi, speakJapanese } from '../services/api';
 import { FuriganaText } from './FuriganaText';
+import { VisualLessonPlayerModal } from './VisualLessonPlayerModal';
+import {
+  buildChapterStory,
+  buildKoSoADoStory,
+  buildParticleStory,
+  buildSinglePatternStory,
+  VisualStoryDeck,
+} from '../data/visualStoryCompiler';
 
 interface GrammarGuideViewProps {
   apiKey: string;
@@ -59,6 +69,19 @@ export const GrammarGuideView: React.FC<GrammarGuideViewProps> = ({
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
   const [aiResult, setAiResult] = useState<AiGrammarExplanation | null>(null);
+
+  // Visual Animation Story Player state (0 API quota!)
+  const [activeStoryDeck, setActiveStoryDeck] = useState<VisualStoryDeck | null>(null);
+
+  const openFeaturedParticleStory = (id: string) => {
+    const found = PARTICLES_GUIDE.find((p) => p.id === id);
+    if (found) setActiveStoryDeck(buildParticleStory(found));
+  };
+
+  const openFeaturedChapterStory = (bab: number) => {
+    const found = FULL_BUNPOU_GUIDE.find((c) => c.chapter === bab);
+    if (found) setActiveStoryDeck(buildChapterStory(found));
+  };
 
   const filteredChapters = useMemo(() => {
     const q = bunpouSearch.trim().toLowerCase();
@@ -172,6 +195,76 @@ export const GrammarGuideView: React.FC<GrammarGuideViewProps> = ({
             }`}
           >
             Romaji
+          </button>
+        </div>
+      </div>
+
+      {/* Featured Animated Visual Lessons Strip (0-Kuota Reels Style!) */}
+      <div className="bg-[#FCFBF7] rounded-2xl border border-[#E5DEC9] p-3.5 sm:p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+          <div className="flex items-center gap-2">
+            <span className="w-7 h-7 rounded-lg bg-[#C83E37] text-white flex items-center justify-center shrink-0">
+              <Film className="w-4 h-4" />
+            </span>
+            <div>
+              <h3 className="text-xs font-extrabold text-[#18263A]">
+                Animasi Penjelasan Visual · Otomatis untuk 50 Bab & 22 Partikel (0-Kuota)
+              </h3>
+              <p className="text-[11px] text-[#6E675A]">
+                Tonton seperti video pendek lengkap narasi suara, diagram visual & subtitle berjalan
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveStoryDeck(buildKoSoADoStory())}
+            className="px-3 py-1.5 rounded-xl bg-[#18263A] hover:bg-[#233754] text-[#FCFBF7] text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+          >
+            <Play className="w-3 h-3 fill-current text-[#FACC15]" />
+            👉 KO-SO-A-DO (Bab 2–3)
+          </button>
+          <button
+            type="button"
+            onClick={() => openFeaturedParticleStory('wa')}
+            className="px-3 py-1.5 rounded-xl bg-white border border-[#DDD5C3] hover:border-[#18263A]/50 text-[#18263A] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <Play className="w-3 h-3 fill-current text-[#C83E37]" />
+            ⚡ は vs が
+          </button>
+          <button
+            type="button"
+            onClick={() => openFeaturedParticleStory('ni')}
+            className="px-3 py-1.5 rounded-xl bg-white border border-[#DDD5C3] hover:border-[#18263A]/50 text-[#18263A] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <Play className="w-3 h-3 fill-current text-[#C83E37]" />
+            📍 に vs で
+          </button>
+          <button
+            type="button"
+            onClick={() => openFeaturedParticleStory('kara')}
+            className="px-3 py-1.5 rounded-xl bg-white border border-[#DDD5C3] hover:border-[#18263A]/50 text-[#18263A] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <Play className="w-3 h-3 fill-current text-[#C83E37]" />
+            ⏱️ から ～ まで
+          </button>
+          <button
+            type="button"
+            onClick={() => openFeaturedChapterStory(14)}
+            className="px-3 py-1.5 rounded-xl bg-white border border-[#DDD5C3] hover:border-[#18263A]/50 text-[#18263A] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <Play className="w-3 h-3 fill-current text-[#C83E37]" />
+            🔥 Bentuk-Te (Bab 14)
+          </button>
+          <button
+            type="button"
+            onClick={() => openFeaturedParticleStory('dake-shika')}
+            className="px-3 py-1.5 rounded-xl bg-white border border-[#DDD5C3] hover:border-[#18263A]/50 text-[#18263A] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <Play className="w-3 h-3 fill-current text-[#C83E37]" />
+            ⚖️ だけ vs しか
           </button>
         </div>
       </div>
@@ -327,18 +420,38 @@ export const GrammarGuideView: React.FC<GrammarGuideViewProps> = ({
                 </h3>
                 <p className="text-xs text-[#CBD6E6] mt-1">{activeChapter.summary}</p>
               </div>
-              <button
-                type="button"
-                onClick={() =>
-                  handleAskSensei(
-                    `Jelaskan lebih mendalam seluruh pola bunpou Minna no Nihongo Bab ${activeChapter.chapter} (${activeChapter.title}) beserta tips agar tidak tertukar.`
-                  )
-                }
-                className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-[#D8A85B]" />
-                Pendalaman AI
-              </button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setActiveStoryDeck(buildChapterStory(activeChapter))}
+                  className="px-3.5 py-2 rounded-xl bg-[#C83E37] hover:bg-[#DC4B43] text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  Tonton Animasi Bab {activeChapter.chapter}
+                </button>
+                {(activeChapter.chapter === 2 || activeChapter.chapter === 3) && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveStoryDeck(buildKoSoADoStory())}
+                    className="px-3 py-2 rounded-xl bg-[#FACC15] hover:bg-[#FDE047] text-[#111827] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Play className="w-3 h-3 fill-current" />
+                    Versi KO-SO-A-DO
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleAskSensei(
+                      `Jelaskan lebih mendalam seluruh pola bunpou Minna no Nihongo Bab ${activeChapter.chapter} (${activeChapter.title}) beserta tips agar tidak tertukar.`
+                    )
+                  }
+                  className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[#D8A85B]" />
+                  Pendalaman AI
+                </button>
+              </div>
             </div>
 
             {activeChapter.patterns.map((pat, idx) => (
@@ -356,18 +469,28 @@ export const GrammarGuideView: React.FC<GrammarGuideViewProps> = ({
                     </h4>
                     <p className="text-xs font-bold text-[#3A6B54] mt-0.5">Arti: {pat.meaning}</p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleAskSensei(
-                        `Jelaskan detail pola bunpou "${pat.pattern}" (Minna Bab ${activeChapter.chapter}) beserta 4 contoh kalimat percakapan sehari-hari.`
-                      )
-                    }
-                    className="px-2.5 py-1.5 rounded-lg bg-[#F7F0E2] hover:bg-[#EFE3CA] border border-[#E6D5B4] text-[11px] font-bold text-[#8E6528] inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <Sparkles className="w-3 h-3" />
-                    Contoh Ekstra AI
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setActiveStoryDeck(buildSinglePatternStory(activeChapter, idx))}
+                      className="px-2.5 py-1.5 rounded-lg bg-[#18263A] hover:bg-[#233754] text-[#FCFBF7] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Play className="w-3 h-3 fill-current text-[#FACC15]" />
+                      Animasi Pola
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleAskSensei(
+                          `Jelaskan detail pola bunpou "${pat.pattern}" (Minna Bab ${activeChapter.chapter}) beserta 4 contoh kalimat percakapan sehari-hari.`
+                        )
+                      }
+                      className="px-2.5 py-1.5 rounded-lg bg-[#F7F0E2] hover:bg-[#EFE3CA] border border-[#E6D5B4] text-[11px] font-bold text-[#8E6528] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      Contoh Ekstra AI
+                    </button>
+                  </div>
                 </div>
 
                 {/* Formula Box */}
@@ -533,6 +656,16 @@ export const GrammarGuideView: React.FC<GrammarGuideViewProps> = ({
                   <p className="text-xs text-[#CBD6E6] mt-1.5 leading-relaxed">
                     {activeParticle.overview}
                   </p>
+                  <div className="mt-3">
+                    <button
+                      type="button"
+                      onClick={() => setActiveStoryDeck(buildParticleStory(activeParticle))}
+                      className="px-4 py-2 rounded-xl bg-[#C83E37] hover:bg-[#DC4B43] text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current" />
+                      Tonton Animasi Partikel 「{activeParticle.particle}」 (0-Kuota)
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -776,6 +909,12 @@ export const GrammarGuideView: React.FC<GrammarGuideViewProps> = ({
           )}
         </div>
       )}
+
+      {/* Interactive Visual Story Player Modal */}
+      <VisualLessonPlayerModal
+        deck={activeStoryDeck}
+        onClose={() => setActiveStoryDeck(null)}
+      />
     </div>
   );
 };

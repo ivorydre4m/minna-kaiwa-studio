@@ -225,6 +225,77 @@ html.dark .hanko-stamp {
   animation: studio-ripple 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
 }
 
+/* Visual Story Player (contoh.mp4 inspired motion graphics keyframes) */
+@keyframes story-pop-in {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.84);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes story-slide-up {
+  0% {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes story-zoom-soft {
+  0% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-story-pop {
+  animation: story-pop-in 0.42s cubic-bezier(0.22, 1.18, 0.36, 1) both;
+}
+
+.animate-story-slide {
+  animation: story-slide-up 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-story-zoom {
+  animation: story-zoom-soft 0.36s ease-out both;
+}
+
+.story-caption-stroke {
+  text-shadow:
+    -2px -2px 0 #151E2D,
+     2px -2px 0 #151E2D,
+    -2px  2px 0 #151E2D,
+     2px  2px 0 #151E2D,
+     0px  3px 6px rgba(0, 0, 0, 0.35);
+}
+
+.story-stage-grid {
+  background-color: #FAF6EC;
+  background-image: radial-gradient(rgba(24, 38, 58, 0.08) 1.2px, transparent 0);
+  background-size: 20px 20px;
+}
+
+html.dark .story-stage-grid {
+  background-color: #101826;
+  background-image: radial-gradient(rgba(216, 168, 91, 0.11) 1.2px, transparent 0);
+  background-size: 20px 20px;
+}
+
 /* Warm parchment / Sumi scrollbars */
 ::-webkit-scrollbar {
   width: 6px;

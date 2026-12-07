@@ -6,11 +6,16 @@ import {
 } from './types';
 import { SfxKind } from '../services/storySfx';
 import { stripFurigana } from '../components/FuriganaText';
+import {
+  casualizeIndonesianExplanation,
+  humanizeForIndonesianSpeech,
+  humanizeGrammarNotation,
+} from '../utils/grammarTerms';
 
 export type StoryAccent = 'blue' | 'green' | 'orange' | 'purple';
 
 export interface StoryNarrationSegment {
-  text: string; // Spoken text (id-ID or ja-JP)
+  text: string; // Spoken text (natural conversational id-ID or clean ja-JP)
   caption: string; // Displayed karaoke subtitle
   lang: 'id' | 'ja';
   revealBeat: number; // Reveals elements with beat <= activeBeat
@@ -112,6 +117,7 @@ export interface FormulaLessonPayload {
   example?: GrammarExample;
   secondExample?: GrammarExample;
   caution?: string;
+  showAbbrLegend?: boolean;
 }
 
 export interface TeFormGroupsPayload {
@@ -215,18 +221,43 @@ export interface VisualStoryDeck {
 
 const ACCENTS: StoryAccent[] = ['blue', 'green', 'orange', 'purple'];
 
+const CASUAL_PATTERN_OPENERS = [
+  'Nah, yuk lihat pola pertama!',
+  'Lanjut ke pola kedua nih!',
+  'Sekarang masuk ke pola ketiga ya!',
+  'Nah, pola keempat ini juga sering banget kepakai!',
+  'Satu lagi nih, pola kelima!',
+  'Lanjut lagi ya, pola keenam!',
+];
+
+const CASUAL_USAGE_OPENERS = [
+  'Pertama nih,',
+  'Kedua, ini juga sering muncul banget:',
+  'Ketiga nih, jangan sampai kelewat:',
+  'Keempat, lumayan penting juga lho:',
+  'Terakhir nih,',
+];
+
+const CASUAL_EXAMPLE_CLOSERS = [
+  'Tuh, simpel banget kan? Artinya:',
+  'Gampang banget diinget! Artinya:',
+  'Nah, kalau diterjemahin jadinya:',
+  'Enak kan dengernya? Artinya tuh:',
+];
+
 function shortenText(text: string, maxLen = 135): string {
   const clean = text.replace(/\s+/g, ' ').trim();
   if (clean.length <= maxLen) return clean;
   const firstSent = clean.split(/(?<=[.!?])\s+/)[0];
-  if (firstSent && firstSent.length >= 30 && firstSent.length <= maxLen + 25) {
+  if (firstSent && firstSent.length >= 28 && firstSent.length <= maxLen + 25) {
     return firstSent;
   }
   return clean.slice(0, maxLen).replace(/\s+\S*$/, '') + '...';
 }
 
 function splitFormulaToTokens(formula: string): string[] {
-  const primary = formula.split('|')[0].trim();
+  const normalized = humanizeGrammarNotation(formula);
+  const primary = normalized.split('|')[0].trim();
   const raw = primary
     .split(/\s*\+\s*/)
     .map((s) => s.trim())
@@ -235,8 +266,12 @@ function splitFormulaToTokens(formula: string): string[] {
   return [primary];
 }
 
+function hasGrammarAbbr(text: string): boolean {
+  return /\b(KB\d?|KK|KS)(-|\b)/.test(text);
+}
+
 // =========================================================================
-// 1. ICONIC HAND-CRAFTED STORY: KO-SO-A-DO (Exact contoh.mp4 flow!)
+// 1. ICONIC HAND-CRAFTED STORY: KO-SO-A-DO (Exact contoh.mp4 casual vibe!)
 // =========================================================================
 export function buildKoSoADoStory(): VisualStoryDeck {
   return {
@@ -289,14 +324,14 @@ export function buildKoSoADoStory(): VisualStoryDeck {
             sfx: 'pop',
           },
           {
-            text: 'Kedengarannya mirip semua kan? Tapi sebenarnya polanya gampang banget!',
-            caption: 'KEDENGARANNYA MIRIP SEMUA KAN? TAPI POLANYA GAMPANG BANGET!',
+            text: 'Kedengarannya mirip semua kan? Tenang, sebenarnya polanya gampang banget kok!',
+            caption: 'MIRIP SEMUA KAN? TENANG, POLANYA GAMPANG BANGET KOK!',
             lang: 'id',
             revealBeat: 2,
             sfx: 'chime',
           },
           {
-            text: 'Namanya KO-SO-A-DO.',
+            text: 'Namanya rumus ko, so, a, do.',
             caption: 'NAMANYA KO-SO-A-DO!',
             lang: 'id',
             revealBeat: 3,
@@ -320,36 +355,36 @@ export function buildKoSoADoStory(): VisualStoryDeck {
         },
         segments: [
           {
-            text: 'Kuncinya ada di jarak antara kamu dan lawan bicara.',
-            caption: 'KUNCINYA ADA DI JARAK.',
+            text: 'Kuncinya cuma satu: lihat jaraknya!',
+            caption: 'KUNCINYA CUMA SATU: JARAK!',
             lang: 'id',
             revealBeat: 0,
             sfx: 'whoosh',
           },
           {
-            text: 'Ko artinya dekat sama yang ngomong.',
+            text: 'Ko, artinya dekat sama yang lagi ngomong.',
             caption: 'KO = DEKAT SAMA YANG NGOMONG.',
             lang: 'id',
             revealBeat: 1,
             sfx: 'pop',
           },
           {
-            text: 'So artinya dekat sama lawan bicara.',
+            text: 'So, artinya dekat sama lawan bicara kamu.',
             caption: 'SO = DEKAT SAMA LAWAN BICARA.',
             lang: 'id',
             revealBeat: 2,
             sfx: 'pop',
           },
           {
-            text: 'A artinya jauh dari dua-duanya.',
+            text: 'A, artinya jauh dari dua-duanya.',
             caption: 'A = JAUH DARI DUA-DUANYA.',
             lang: 'id',
             revealBeat: 3,
             sfx: 'pop',
           },
           {
-            text: 'Dan Do dipakai buat bertanya.',
-            caption: 'DAN DO BUAT BERTANYA!',
+            text: 'Nah kalau do, itu khusus buat nanya!',
+            caption: 'NAH KALAU DO, KHUSUS BUAT NANYA!',
             lang: 'id',
             revealBeat: 4,
             sfx: 'chime',
@@ -384,8 +419,8 @@ export function buildKoSoADoStory(): VisualStoryDeck {
         },
         segments: [
           {
-            text: 'Pertama, untuk menunjuk benda. Kore ini, sore itu, are itu di sana, dore yang mana.',
-            caption: 'PERTAMA, BUAT BENDA: KORE, SORE, ARE, DORE.',
+            text: 'Pertama, buat nunjuk benda. Kore itu ini, sore itu, are itu di sana, dan dore yang mana.',
+            caption: 'BUAT BENDA: KORE (INI), SORE (ITU), ARE (SANA), DORE (MANA).',
             lang: 'id',
             revealBeat: 0,
             sfx: 'pop',
@@ -398,8 +433,8 @@ export function buildKoSoADoStory(): VisualStoryDeck {
             sfx: 'pop',
           },
           {
-            text: 'Kalau bendanya dekat lawan bicara, jawabnya pakai sore.',
-            caption: 'BENDA DEKAT LAWAN BICARA → JAWAB PAKAI SORE!',
+            text: 'Nah, karena pulpennya dekat si A, si B jawabnya pakai sore.',
+            caption: 'PULPEN DEKAT SI A → SI B JAWAB PAKAI SORE!',
             lang: 'id',
             revealBeat: 2,
             sfx: 'chime',
@@ -427,7 +462,7 @@ export function buildKoSoADoStory(): VisualStoryDeck {
             { jp: 'どこ', romaji: 'doko', meaning: 'di mana?', accent: 'purple' },
           ],
           trapAlert: {
-            title: 'Perhatikan!',
+            title: 'Eits, jangan ketuker!',
             goodJp: 'あそこ',
             goodSub: 'asoko (benar)',
             badJp: 'あこ',
@@ -447,15 +482,15 @@ export function buildKoSoADoStory(): VisualStoryDeck {
         },
         segments: [
           {
-            text: 'Kedua, buat tempat. Koko di sini, soko di situ, asoko di sana, doko di mana.',
-            caption: 'KEDUA, BUAT TEMPAT: KOKO, SOKO, ASOKO, DOKO.',
+            text: 'Kedua, buat tempat. Koko di sini, soko di situ, asoko di sana, dan doko di mana.',
+            caption: 'BUAT TEMPAT: KOKO, SOKO, ASOKO, DOKO.',
             lang: 'id',
             revealBeat: 0,
             sfx: 'pop',
           },
           {
-            text: 'Perhatikan ya! Yang jauh itu asoko, bukan ako.',
-            caption: 'PERHATIKAN: YANG JAUH ITU ASOKO, BUKAN AKO!',
+            text: 'Eits, hati-hati ya! Yang jauh itu asoko, bukan ako lho.',
+            caption: 'HATI-HATI: YANG JAUH ITU ASOKO, BUKAN AKO!',
             lang: 'id',
             revealBeat: 1,
             sfx: 'alert',
@@ -508,7 +543,7 @@ export function buildKoSoADoStory(): VisualStoryDeck {
             },
           ],
           trapAlert: {
-            title: 'WAJIB diikuti kata benda!',
+            title: 'WAJIB ditemani Kata Benda!',
             goodJp: 'この本(ほん)',
             goodSub: 'benar',
             badJp: 'この。',
@@ -517,8 +552,8 @@ export function buildKoSoADoStory(): VisualStoryDeck {
         },
         segments: [
           {
-            text: 'Ketiga, kalau mau langsung ditempel ke kata benda, pakai kono, sono, ano, dono.',
-            caption: 'DITEMPEL KE KATA BENDA: KONO, SONO, ANO, DONO.',
+            text: 'Ketiga, kalau mau langsung nempel ke Kata Benda, pakainya kono, sono, ano, dono.',
+            caption: 'NEMPEL KE KATA BENDA: KONO, SONO, ANO, DONO.',
             lang: 'id',
             revealBeat: 0,
             sfx: 'pop',
@@ -531,8 +566,8 @@ export function buildKoSoADoStory(): VisualStoryDeck {
             sfx: 'chime',
           },
           {
-            text: 'Ingat! Kono dan teman-temannya harus selalu diikuti kata benda, tidak boleh berdiri sendiri.',
-            caption: 'INGAT: KONO/SONO/ANO WAJIB DIIKUTI KATA BENDA!',
+            text: 'Ingat ya, kono dan gengnya nggak boleh sendirian. Wajib selalu diikuti Kata Benda!',
+            caption: 'INGAT: KONO/SONO/ANO WAJIB ADA KATA BENDANYA!',
             lang: 'id',
             revealBeat: 2,
             sfx: 'alert',
@@ -562,7 +597,7 @@ export function buildKoSoADoStory(): VisualStoryDeck {
         },
         segments: [
           {
-            text: 'Keempat, versi sopannya. Kochira, sochira, achira, dochira. Sering dipakai di toko atau tempat kerja.',
+            text: 'Keempat, versi sopannya: kochira, sochira, achira, dochira. Ini sering banget kamu denger di toko atau tempat kerja di Jepang.',
             caption: 'VERSI SOPAN: KOCHIRA, SOCHIRA, ACHIRA, DOCHIRA.',
             lang: 'id',
             revealBeat: 0,
@@ -609,7 +644,7 @@ export function buildKoSoADoStory(): VisualStoryDeck {
               ],
             },
             {
-              rowLabel: '+ benda',
+              rowLabel: '+ KB',
               cells: [
                 { text: 'この', accent: 'blue' },
                 { text: 'その', accent: 'green' },
@@ -627,18 +662,18 @@ export function buildKoSoADoStory(): VisualStoryDeck {
               ],
             },
           ],
-          footerTip: 'Ingat awalan こ・そ・あ・ど, lalu ganti ujungnya sesuai kebutuhan!',
+          footerTip: 'Ingat awalan こ・そ・あ・ど, lalu tinggal ganti ujungnya sesuai kebutuhan!',
         },
         segments: [
           {
-            text: 'Jadi rumusnya sederhana: Ko dekat aku, So dekat kamu, A jauh dari kita berdua, Do buat bertanya.',
+            text: 'Jadi gampang banget kan? Ko dekat aku, so dekat kamu, a jauh dari kita berdua, dan do buat nanya.',
             caption: 'KO DEKAT AKU · SO DEKAT KAMU · A JAUH · DO TANYA.',
             lang: 'id',
             revealBeat: 0,
             sfx: 'pop',
           },
           {
-            text: 'Tinggal ganti ujungnya sesuai kebutuhan: benda, tempat, kata benda, atau versi sopan!',
+            text: 'Tinggal ganti ujungnya aja sesuai kebutuhan: benda, tempat, tambah Kata Benda, atau versi sopan!',
             caption: 'TINGGAL GANTI UJUNGNYA SESUAI KEBUTUHAN!',
             lang: 'id',
             revealBeat: 1,
@@ -651,7 +686,7 @@ export function buildKoSoADoStory(): VisualStoryDeck {
 }
 
 // =========================================================================
-// SPECIAL VISUAL DIAGRAM HELPERS FOR ICONIC TOPICS
+// SPECIAL VISUAL DIAGRAM HELPERS FOR ICONIC TOPICS (Casual & Conversational)
 // =========================================================================
 function createWaGaSpotlightScene(): VisualStoryScene {
   return {
@@ -662,19 +697,19 @@ function createWaGaSpotlightScene(): VisualStoryScene {
     payload: {
       left: {
         badge: 'は (wa)',
-        title: 'Sorot Info di BELAKANG',
+        title: 'Fokus ke Info di BELAKANG',
         accent: 'blue',
-        points: ['Menandai topik besar kalimat', 'Fokus pada keterangan setelah は'],
+        points: ['Nandain topik obrolan kita', 'Yang penting adalah cerita setelah は'],
         exampleJp: 'アリさんは学生(がくせい)です。',
-        exampleId: 'Adapun Ari, dia itu SISWA.',
+        exampleId: 'Ngomong-ngomong soal Ari, dia itu SISWA.',
       },
       right: {
         badge: 'が (ga)',
-        title: 'Sorot Subjek di DEPAN',
+        title: 'Sorot Pelaku di DEPAN',
         accent: 'green',
-        points: ['Menunjuk pelaku/benda spesifik', 'Wajib dengan 好き・上手・ある・わかる'],
+        points: ['Nunjuk siapa/apa spesifiknya', 'Wajib bareng 好き・上手・ある・わかる'],
         exampleJp: 'アリさんが来(き)ました。',
-        exampleId: 'ARI-lah yang datang (bukan orang lain).',
+        exampleId: 'ARI lho yang datang (bukan orang lain).',
       },
       trapCheck: {
         goodJp: '日本語(にほんご)が好(す)きです',
@@ -685,14 +720,14 @@ function createWaGaSpotlightScene(): VisualStoryScene {
     },
     segments: [
       {
-        text: 'Ini dia beda utama partikel wa dan ga. Wa menyorot informasi di belakangnya, sedangkan ga menyorot subjek di depannya.',
+        text: 'Ini nih yang paling sering bikin bingung: bedanya wa sama ga! Gampangnya, wa itu nyorot info di belakangnya, sedangkan ga nyorot subjek di depannya.',
         caption: 'WA SOROT INFO BELAKANG · GA SOROT SUBJEK DEPAN.',
         lang: 'id',
         revealBeat: 0,
         sfx: 'pop',
       },
       {
-        text: 'Ingat jebakan umum! Kata suka, pandai, mengerti, dan ada, semuanya wajib pakai partikel ga, bukan o.',
+        text: 'Eits, satu lagi jebakan klasik! Kalau ketemu kata suka, pandai, ngerti, atau ada, wajib pakai ga ya, bukan o!',
         caption: 'SUKI / JOUZU / WAKARU WAJIB PAKAI が, BUKAN を!',
         lang: 'id',
         revealBeat: 1,
@@ -711,38 +746,38 @@ function createNiDeSpotlightScene(): VisualStoryScene {
     payload: {
       left: {
         badge: 'に (ni)',
-        title: 'Titik DIAM / Tujuan / Jam',
+        title: 'Diam / Tujuan / Jam Spesifik',
         accent: 'blue',
-        points: ['Lokasi keberadaan (あります・います)', 'Tujuan pergi & jam spesifik (６時に)'],
+        points: ['Lokasi cuma ada/diam (あります・います)', 'Arah tujuan & jam pas (６時に)'],
         exampleJp: '部屋(へや)に猫(ねこ)がいます。',
-        exampleId: 'Di kamar ada kucing (diam/berada).',
+        exampleId: 'Di kamar ada kucing (cuma berada).',
       },
       right: {
         badge: 'で (de)',
-        title: 'Tempat AKSI / Alat',
+        title: 'Tempat Ada AKSI / Pakai Alat',
         accent: 'orange',
-        points: ['Tempat melakukan aktivitas aktif', 'Alat, kendaraan, atau bahasa (箸で)'],
+        points: ['Tempat kamu melakukan kegiatan aktif', 'Alat, kendaraan, atau bahasa (箸で)'],
         exampleJp: '部屋(へや)で勉強(べんきょう)します。',
-        exampleId: 'Belajar di kamar (ada aksi/kegiatan).',
+        exampleId: 'Belajar di kamar (ada kegiatan aktif).',
       },
       trapCheck: {
         goodJp: 'レストランで食(た)べます',
-        goodSub: 'aksi makan → で',
+        goodSub: 'ada aksi makan → で',
         badJp: 'レストランに食(た)べます',
-        badSub: 'salah pakai に',
+        badSub: 'keliru pakai に',
       },
     },
     segments: [
       {
-        text: 'Cara paling gampang membedakan ni dan de: kalau cuma berada atau tujuan, pakai ni. Kalau ada aksi atau kegiatan di tempat itu, pakai de!',
+        text: 'Cara paling simpel bedain ni sama de: kalau cuma berada atau tujuan pergi, pakai ni. Nah kalau ada aksi atau kegiatan di tempat itu, pakainya de!',
         caption: 'DIAM / TUJUAN = に · ADA AKSI / ALAT = で.',
         lang: 'id',
         revealBeat: 0,
         sfx: 'pop',
       },
       {
-        text: 'Contohnya: makan di restoran adalah aktivitas, jadi wajib pakai resutoran de tabemasu!',
-        caption: 'RESUTORAN DE TABEMASU (AKSI → PAKAI で)!',
+        text: 'Misalnya makan di restoran, itu kan ada kegiatannya tuh! Jadi wajib bilang resutoran de tabemasu, bukan ni.',
+        caption: 'RESUTORAN DE TABEMASU (ADA AKSI → PAKAI で)!',
         lang: 'id',
         revealBeat: 1,
         sfx: 'alert',
@@ -758,19 +793,19 @@ function createKaraMadeTimelineScene(): VisualStoryScene {
     badgeText: '⏱️ Garis Waktu から ～ まで',
     kind: 'timeline-diagram',
     payload: {
-      startLabel: 'Titik Awal (Dari)',
+      startLabel: 'Mulai (Dari)',
       startJp: '８時(はちじ)から',
-      endLabel: 'Titik Akhir (Sampai)',
+      endLabel: 'Selesai (Sampai)',
       endJp: '５時(ごじ)まで',
-      deadlineNote: '⚡ Beda まで vs までに: まで = terus berlangsung sampai selesai | までに = batas deadline maksimal!',
+      deadlineNote: '⚡ Beda まで vs までに: まで = terus berlangsung sampai selesai | までに = batas deadline paling lambat!',
       sampleJp: '仕事(しごと)は８時(はちじ)から５時(ごじ)までです。',
       sampleRomaji: 'Shigoto wa hachi-ji kara go-ji made desu.',
-      sampleId: 'Pekerjaan dari jam 8 sampai jam 5.',
+      sampleId: 'Kerja dari jam 8 sampai jam 5.',
     },
     segments: [
       {
-        text: 'Bayangkan sebuah garis waktu. Titik mulainya ditandai dengan kara, dan titik akhirnya ditandai dengan made.',
-        caption: 'TITIK AWAL = から (DARI) ━━▶ TITIK AKHIR = まで (SAMPAI).',
+        text: 'Bayangin aja garis waktu ya. Titik mulainya dikasih kara, lalu titik berhentinya dikasih made.',
+        caption: 'MULAI = から (DARI) ━━▶ SELESAI = まで (SAMPAI).',
         lang: 'id',
         revealBeat: 0,
         sfx: 'pop',
@@ -783,7 +818,7 @@ function createKaraMadeTimelineScene(): VisualStoryScene {
         sfx: 'chime',
       },
       {
-        text: 'Hati-hati juga: kalau ada deadline pengumpulan tugas, pakai madeni, bukan made biasa!',
+        text: 'Nah, kalau maksudnya batas deadline pengumpulan, pakainya madeni ya, jangan ketuker sama made biasa!',
         caption: 'BATAS DEADLINE PAKAI までに (PALING LAMBAT)!',
         lang: 'id',
         revealBeat: 2,
@@ -802,24 +837,24 @@ function createDakeShikaSpotlightScene(): VisualStoryScene {
     payload: {
       left: {
         badge: 'だけ (dake)',
-        title: 'Hanya (Netral + Positif)',
+        title: 'Hanya (Santai · Positif)',
         accent: 'green',
-        points: ['Diikuti kalimat POSITIF atau negatif', 'Nuansa netral / faktual'],
+        points: ['Bisa dipakai di kalimat positif', 'Nadanya netral aja, sesuai fakta'],
         exampleJp: '水(みず)だけ飲(の)みます。',
-        exampleId: 'Hanya minum air.',
+        exampleId: 'Cuma minum air aja.',
       },
       right: {
         badge: 'しか (shika)',
         title: 'Cuma... (WAJIB Negatif!)',
         accent: 'purple',
-        points: ['WAJIB ditutup bentuk NEGATIF (ません/ない)', 'Nuansa merasa kurang / sedikit sekali'],
+        points: ['Belakangnya WAJIB bentuk negatif (ません/ない)', 'Nadanya kayak ngerasa sedikit banget'],
         exampleJp: '千円(せんえん)しかありません。',
-        exampleId: 'Cuma punya 1000 yen (merasa kurang).',
+        exampleId: 'Cuma punya 1000 yen nih (dikit banget).',
       },
     },
     segments: [
       {
-        text: 'Sama-sama berarti hanya, tapi aturannya beda! Dake bisa dipakai di kalimat positif, sedangkan shika WAJIB ditutup bentuk negatif!',
+        text: 'Dake sama shika sama-sama artinya cuma, tapi pasangannya beda! Dake santai bisa kalimat positif, kalau shika belakangnya wajib negatif ya!',
         caption: 'だけ = POSITIF · しか = WAJIB NEGATIF (ません/ない)!',
         lang: 'id',
         revealBeat: 0,
@@ -833,13 +868,13 @@ function createTeFormGroupsScene(): VisualStoryScene {
   return {
     id: 'special-te-groups',
     accent: 'purple',
-    badgeText: '🔥 Rumus Cepat て形 (3 Golongan)',
+    badgeText: '🔥 Rumus Cepat KK-て (3 Golongan)',
     kind: 'te-form-groups',
     payload: {
       groups: [
         {
           accent: 'blue',
-          title: 'Golongan 1 (Ubah akhiran sebelum ます)',
+          title: 'Golongan 1 (Lihat huruf sebelum ます)',
           rule: 'い・ち・り → って | み・び・に → んで | き → いて | ぎ → いで | し → して',
           examples: [
             { from: '買(か)います', to: '買(か)って' },
@@ -849,8 +884,8 @@ function createTeFormGroupsScene(): VisualStoryScene {
         },
         {
           accent: 'green',
-          title: 'Golongan 2 (Paling Gampang!)',
-          rule: 'Buang ます → langsung ganti て',
+          title: 'Golongan 2 (Paling Simpel!)',
+          rule: 'Tinggal buang ます → ganti jadi て',
           examples: [
             { from: '食(た)べます', to: '食(た)べて' },
             { from: '見(み)ます', to: '見(み)て' },
@@ -858,7 +893,7 @@ function createTeFormGroupsScene(): VisualStoryScene {
         },
         {
           accent: 'orange',
-          title: 'Golongan 3 (Hafalkan 2 kata ini)',
+          title: 'Golongan 3 (Cuma 2 kata ini)',
           rule: 'します → して | 来(き)ます → 来(き)て',
           examples: [
             { from: '勉強(べんきょう)します', to: '勉強(べんきょう)して' },
@@ -870,21 +905,21 @@ function createTeFormGroupsScene(): VisualStoryScene {
     },
     segments: [
       {
-        text: 'Bentuk-Te adalah kunci paling penting di bahasa Jepang. Bagi kata kerja menjadi 3 golongan.',
-        caption: 'BENTUK-TE (て形): BAGI KATA KERJA JADI 3 GOLONGAN!',
+        text: 'Kata Kerja bentuk te ini penting banget buat bikin banyak kalimat. Kuncinya cuma bagi Kata Kerja jadi 3 golongan aja!',
+        caption: 'KATA KERJA BENTUK TE: BAGI JADI 3 GOLONGAN AJA!',
         lang: 'id',
         revealBeat: 0,
         sfx: 'pop',
       },
       {
-        text: 'Golongan 1 berubah sesuai bunyi sebelum masu: i-chi-ri jadi tte, mi-bi-ni jadi nde, ki jadi ite, gi jadi ide, shi jadi shite.',
+        text: 'Golongan 1 tinggal lihat huruf sebelum masu: i chi ri jadi tte, mi bi ni jadi nde, ki jadi ite, gi jadi ide, shi jadi shite.',
         caption: 'G1: いちり→って · みびに→んで · き→いて · ぎ→いで · し→して.',
         lang: 'id',
         revealBeat: 1,
         sfx: 'pop',
       },
       {
-        text: 'Golongan 2 paling gampang, tinggal ubah masu jadi te. Golongan 3 cuma shite dan kite. Ingat pengecualian: ikimasu jadi itte!',
+        text: 'Golongan 2 super gampang, tinggal ganti masu jadi te. Golongan 3 cuma shite sama kite. Eits, inget satu pengecualian: ikimasu jadi itte ya!',
         caption: 'G2: ます→て · G3: して/きて · PENGECUALIAN: 行(い)って!',
         lang: 'id',
         revealBeat: 2,
@@ -905,21 +940,30 @@ function compilePatternToScene(
   const accent = ACCENTS[idx % ACCENTS.length];
   const ex1 = pat.examples[0];
   const ex2 = pat.examples[1];
+
+  const visualPattern = humanizeGrammarNotation(pat.pattern);
+  const visualMeaning = humanizeGrammarNotation(pat.meaning);
+  const visualExplanation = casualizeIndonesianExplanation(pat.explanation);
+  const visualCaution = pat.note ? casualizeIndonesianExplanation(pat.note) : undefined;
   const formulaTokens = splitFormulaToTokens(pat.formula);
-  const cleanPattern = stripFurigana(pat.pattern);
-  const shortExpl = shortenText(pat.explanation, 130);
+
+  const spokenPattern = humanizeForIndonesianSpeech(visualPattern);
+  const spokenMeaning = humanizeForIndonesianSpeech(visualMeaning);
+  const spokenExpl = humanizeForIndonesianSpeech(shortenText(visualExplanation, 135));
+  const opener = CASUAL_PATTERN_OPENERS[idx % CASUAL_PATTERN_OPENERS.length];
+  const closer = CASUAL_EXAMPLE_CLOSERS[idx % CASUAL_EXAMPLE_CLOSERS.length];
 
   const segments: StoryNarrationSegment[] = [
     {
-      text: `Pola ke-${idx + 1}: ${cleanPattern}. Artinya, ${pat.meaning}.`,
-      caption: `POLA #${idx + 1}: ${cleanPattern} (${pat.meaning.toUpperCase()})`,
+      text: `${opener} ${spokenPattern}. Gampangnya artinya tuh, ${spokenMeaning}.`,
+      caption: `${visualPattern} — ${visualMeaning.toUpperCase()}`,
       lang: 'id',
       revealBeat: 0,
       sfx: 'pop',
     },
     {
-      text: shortExpl,
-      caption: shortExpl.toUpperCase(),
+      text: spokenExpl,
+      caption: shortenText(visualExplanation, 115).toUpperCase(),
       lang: 'id',
       revealBeat: 1,
       sfx: 'whoosh',
@@ -929,31 +973,34 @@ function compilePatternToScene(
   if (ex1) {
     segments.push({
       text: stripFurigana(ex1.japanese),
-      caption: `${ex1.romaji.toUpperCase()} — "${ex1.indonesian.toUpperCase()}"`,
+      caption: `${ex1.romaji.toUpperCase()}`,
       lang: 'ja',
       revealBeat: 2,
       sfx: 'chime',
     });
   }
 
-  if (pat.note) {
-    const shortNote = shortenText(pat.note, 120);
+  if (visualCaution) {
+    const shortNote = shortenText(visualCaution, 120);
     segments.push({
-      text: `Catatan penting: ${shortNote}`,
-      caption: `⚠️ PERHATIAN: ${shortNote.toUpperCase()}`,
+      text: `Eits, catat dikit ya! ${humanizeForIndonesianSpeech(shortNote)}`,
+      caption: `⚠️ CATAT YA: ${shortNote.toUpperCase()}`,
       lang: 'id',
       revealBeat: 3,
       sfx: 'alert',
     });
   } else if (ex1) {
     segments.push({
-      text: `Artinya: ${ex1.indonesian}.`,
+      text: `${closer} ${ex1.indonesian}.`,
       caption: `ARTINYA: "${ex1.indonesian.toUpperCase()}"`,
       lang: 'id',
       revealBeat: 3,
       sfx: 'pop',
     });
   }
+
+  const showAbbrLegend =
+    hasGrammarAbbr(visualPattern) || formulaTokens.some((tok) => hasGrammarAbbr(tok));
 
   return {
     id: `bab-${bab}-pat-${idx}`,
@@ -963,13 +1010,14 @@ function compilePatternToScene(
     kind: 'formula-lesson',
     payload: {
       kicker: `Minna Bab ${bab} · Pola ${idx + 1}`,
-      patternJp: pat.pattern,
-      meaning: pat.meaning,
+      patternJp: visualPattern,
+      meaning: visualMeaning,
       formulaTokens,
-      explanation: pat.explanation,
+      explanation: visualExplanation,
       example: ex1,
       secondExample: ex2,
-      caution: pat.note,
+      caution: visualCaution,
+      showAbbrLegend,
     },
     segments,
   };
@@ -977,8 +1025,9 @@ function compilePatternToScene(
 
 export function buildChapterStory(chapter: ChapterBunpouGuide): VisualStoryDeck {
   const scenes: VisualStoryScene[] = [];
+  const casualSummary = casualizeIndonesianExplanation(chapter.summary);
 
-  // Scene 0: Hook Overview
+  // Scene 0: Casual Hook Overview
   const previewPatterns = chapter.patterns.slice(0, 4);
   scenes.push({
     id: `bab-${chapter.chapter}-hook`,
@@ -987,15 +1036,15 @@ export function buildChapterStory(chapter: ChapterBunpouGuide): VisualStoryDeck 
     kind: 'hook-tiles',
     payload: {
       topRow: previewPatterns.slice(0, 2).map((p, i) => ({
-        jp: p.pattern,
-        sub: shortenText(p.meaning, 28),
+        jp: humanizeGrammarNotation(p.pattern),
+        sub: shortenText(humanizeGrammarNotation(p.meaning), 28),
         accent: ACCENTS[i % 4],
       })),
       bottomRow:
         previewPatterns.length > 2
           ? previewPatterns.slice(2, 4).map((p, i) => ({
-              jp: p.pattern,
-              sub: shortenText(p.meaning, 28),
+              jp: humanizeGrammarNotation(p.pattern),
+              sub: shortenText(humanizeGrammarNotation(p.meaning), 28),
               accent: ACCENTS[(i + 2) % 4],
             }))
           : undefined,
@@ -1009,22 +1058,22 @@ export function buildChapterStory(chapter: ChapterBunpouGuide): VisualStoryDeck 
     },
     segments: [
       {
-        text: `Yuk pahami Minna no Nihongo Bab ${chapter.chapter}: ${chapter.title}.`,
+        text: `Halo! Yuk kita bahas santai Minna no Nihongo Bab ${chapter.chapter}, tentang ${chapter.title}.`,
         caption: `MINNA BAB ${chapter.chapter}: ${chapter.title.toUpperCase()}`,
         lang: 'id',
         revealBeat: 0,
         sfx: 'pop',
       },
       {
-        text: shortenText(chapter.summary, 130),
-        caption: shortenText(chapter.summary, 110).toUpperCase(),
+        text: `Di bab ini kita bakal belajar ${humanizeForIndonesianSpeech(shortenText(casualSummary, 125))}`,
+        caption: shortenText(casualSummary, 108).toUpperCase(),
         lang: 'id',
         revealBeat: 2,
         sfx: 'chime',
       },
       {
-        text: `Ada ${chapter.patterns.length} pola utama yang bakal kita bedah satu per satu!`,
-        caption: `ADA ${chapter.patterns.length} POLA UTAMA — YUK BEDAH SATU PER SATU!`,
+        text: `Cuma ada ${chapter.patterns.length} pola utama kok, yuk kita bedah pelan-pelan biar langsung nempel!`,
+        caption: `CUMA ${chapter.patterns.length} POLA UTAMA — YUK BEDAH PELAN-PELAN!`,
         lang: 'id',
         revealBeat: 3,
         sfx: 'success',
@@ -1050,14 +1099,14 @@ export function buildChapterStory(chapter: ChapterBunpouGuide): VisualStoryDeck 
       },
       segments: [
         {
-          text: 'Sebelum masuk pola Bab ini, ingat kunci jarak KO-SO-A-DO!',
-          caption: 'INGAT KUNCI JARAK KO-SO-A-DO!',
+          text: 'Sebelum masuk pola bab ini, pegang dulu kunci jarak ko, so, a, do ya!',
+          caption: 'PEGANG DULU KUNCI JARAK KO-SO-A-DO!',
           lang: 'id',
           revealBeat: 0,
           sfx: 'whoosh',
         },
         {
-          text: 'Ko dekat aku, So dekat kamu, A jauh dari kita berdua, dan Do untuk bertanya.',
+          text: 'Ko dekat aku, so dekat kamu, a jauh dari kita berdua, nah kalau do itu buat nanya.',
           caption: 'KO DEKAT AKU · SO DEKAT KAMU · A JAUH · DO TANYA!',
           lang: 'id',
           revealBeat: 4,
@@ -1090,23 +1139,23 @@ export function buildChapterStory(chapter: ChapterBunpouGuide): VisualStoryDeck 
       rows: chapter.patterns.map((p, idx) => ({
         rowLabel: `#${idx + 1}`,
         cells: [
-          { text: p.pattern, accent: ACCENTS[idx % 4] },
-          { text: shortenText(p.meaning, 42) },
+          { text: humanizeGrammarNotation(p.pattern), accent: ACCENTS[idx % 4] },
+          { text: shortenText(humanizeGrammarNotation(p.meaning), 44) },
         ],
       })),
-      footerTip: `Selesai! Kamu sudah merangkum seluruh ${chapter.patterns.length} pola Minna Bab ${chapter.chapter}.`,
+      footerTip: `Mantap! Semua ${chapter.patterns.length} pola Bab ${chapter.chapter} udah rapi di satu tabel. (KB=Kata Benda, KK=Kata Kerja, KS=Kata Sifat)`,
     },
     segments: [
       {
-        text: `Ini dia rangkuman lengkap Bab ${chapter.chapter}. Lihat semua polanya dalam satu tabel!`,
+        text: `Mantap! Ini rangkuman lengkap Bab ${chapter.chapter}, semua polanya udah rapi dalam satu tabel.`,
         caption: `RANGKUMAN LENGKAP BAB ${chapter.chapter} (${chapter.patterns.length} POLA)`,
         lang: 'id',
         revealBeat: 0,
         sfx: 'pop',
       },
       {
-        text: 'Kalau sudah paham, langsung praktikkan di Studio Kaiwa atau Kuis Latihan!',
-        caption: 'SIAP PRAKTIK DI STUDIO KAIWA & KUIS LATIHAN!',
+        text: 'Biar makin lancar, habis ini langsung cobain ngomong di Studio Kaiwa atau latihan kuis ya!',
+        caption: 'YUK LANGSUNG PRAKTIK DI STUDIO KAIWA & KUIS!',
         lang: 'id',
         revealBeat: 1,
         sfx: 'success',
@@ -1133,6 +1182,10 @@ export function buildSinglePatternStory(
   const lessonScene = compilePatternToScene(pat, patternIdx, chapter.chapter);
   lessonScene.stepNumber = 1;
 
+  const visualPat = humanizeGrammarNotation(pat.pattern);
+  const visualMeaning = humanizeGrammarNotation(pat.meaning);
+  const visualFormula = humanizeGrammarNotation(pat.formula);
+
   const summaryScene: VisualStoryScene = {
     id: `single-pat-summary-${chapter.chapter}-${patternIdx}`,
     stepNumber: 2,
@@ -1145,15 +1198,20 @@ export function buildSinglePatternStory(
         { label: 'Ringkasan', accent: 'green' },
       ],
       rows: [
-        { rowLabel: 'Pola', cells: [{ text: pat.pattern, accent: 'blue' }, { text: pat.meaning }] },
-        { rowLabel: 'Rumus', cells: [{ text: pat.formula, accent: 'orange' }, { text: `Bab ${chapter.chapter} (${chapter.level})` }] },
+        { rowLabel: 'Pola', cells: [{ text: visualPat, accent: 'blue' }, { text: visualMeaning }] },
+        {
+          rowLabel: 'Rumus',
+          cells: [{ text: visualFormula, accent: 'orange' }, { text: `Bab ${chapter.chapter} (${chapter.level})` }],
+        },
       ],
-      footerTip: pat.note || 'Coba buat 1 kalimat sendiri memakai pola ini di Studio Kaiwa!',
+      footerTip:
+        (pat.note ? casualizeIndonesianExplanation(pat.note) : null) ||
+        'Coba langsung bikin 1 kalimat sendiri pakai pola ini di Studio Kaiwa!',
     },
     segments: [
       {
-        text: `Ringkasnya: ${stripFurigana(pat.pattern)} berarti ${pat.meaning}.`,
-        caption: `RINGKASNYA: ${stripFurigana(pat.pattern)} = ${pat.meaning.toUpperCase()}`,
+        text: `Jadi intinya simpel banget: ${humanizeForIndonesianSpeech(visualPat)} artinya ${humanizeForIndonesianSpeech(visualMeaning)}. Langsung coba praktik yuk!`,
+        caption: `INTINYA: ${visualPat} = ${visualMeaning.toUpperCase()}`,
         lang: 'id',
         revealBeat: 0,
         sfx: 'success',
@@ -1164,18 +1222,19 @@ export function buildSinglePatternStory(
   return {
     id: `pattern-${chapter.chapter}-${patternIdx}`,
     topBadge: `📘 BAB ${chapter.chapter} · POLA ${patternIdx + 1}`,
-    title: stripFurigana(pat.pattern),
-    subtitle: pat.meaning,
+    title: stripFurigana(visualPat),
+    subtitle: visualMeaning,
     totalSteps: 2,
     scenes: [lessonScene, summaryScene],
   };
 }
 
 // =========================================================================
-// 3. UNIVERSAL AUTOMATIC STORY COMPILER FOR ALL 22 PARTICLES
+// 3. UNIVERSAL AUTOMATIC STORY COMPILER FOR ALL 22 PARTICLES (Casual Tone)
 // =========================================================================
 export function buildParticleStory(particle: ParticleGuideItem): VisualStoryDeck {
   const scenes: VisualStoryScene[] = [];
+  const casualOverview = casualizeIndonesianExplanation(particle.overview);
 
   // Hook Scene
   scenes.push({
@@ -1188,7 +1247,7 @@ export function buildParticleStory(particle: ParticleGuideItem): VisualStoryDeck
         { jp: particle.particle, sub: `dibaca "${particle.reading}"`, accent: 'blue' },
         { jp: particle.level, sub: `${particle.usages.length} fungsi inti`, accent: 'green' },
       ],
-      questionPill: `🤔 Kapan pakai 「${particle.particle}」?`,
+      questionPill: `🤔 Kapan sih pakai 「${particle.particle}」?`,
       answerPill: `✨ ${shortenText(particle.shortSummary, 48)}`,
       highlightBlocks: particle.usages.slice(0, 4).map((u, i) => ({
         jp: `#${i + 1}`,
@@ -1198,22 +1257,22 @@ export function buildParticleStory(particle: ParticleGuideItem): VisualStoryDeck
     },
     segments: [
       {
-        text: `Yuk bedah tuntas partikel ${particle.reading}!`,
-        caption: `BEDAH TUNTAS PARTIKEL 「${particle.particle}」 (${particle.reading.toUpperCase()})`,
+        text: `Halo! Yuk kita kenalan santai sama partikel ${particle.reading}.`,
+        caption: `KENALAN SANTAI SAMA PARTIKEL 「${particle.particle}」 (${particle.reading.toUpperCase()})`,
         lang: 'id',
         revealBeat: 0,
         sfx: 'pop',
       },
       {
-        text: shortenText(particle.overview, 145),
+        text: humanizeForIndonesianSpeech(shortenText(casualOverview, 140)),
         caption: shortenText(particle.shortSummary, 95).toUpperCase(),
         lang: 'id',
         revealBeat: 2,
         sfx: 'chime',
       },
       {
-        text: `Ada ${particle.usages.length} fungsi utama yang wajib kamu kuasai.`,
-        caption: `ADA ${particle.usages.length} FUNGSI UTAMA PARTIKEL 「${particle.particle}」!`,
+        text: `Ada ${particle.usages.length} fungsi utamanya nih, kita bahas satu-satu biar anti ketuker!`,
+        caption: `ADA ${particle.usages.length} FUNGSI UTAMA — ANTI KETUKER!`,
         lang: 'id',
         revealBeat: 3,
         sfx: 'success',
@@ -1237,20 +1296,23 @@ export function buildParticleStory(particle: ParticleGuideItem): VisualStoryDeck
     const accent = ACCENTS[idx % ACCENTS.length];
     const ex1 = usage.examples[0];
     const ex2 = usage.examples[1];
-    const cleanTitle = usage.title.replace(/^\d+\.\s*/, '');
-    const shortExpl = shortenText(usage.explanation, 130);
+    const cleanTitle = humanizeGrammarNotation(usage.title.replace(/^\d+\.\s*/, ''));
+    const casualExpl = casualizeIndonesianExplanation(usage.explanation);
+    const formulaTokens = splitFormulaToTokens(usage.formula);
+    const opener = CASUAL_USAGE_OPENERS[idx % CASUAL_USAGE_OPENERS.length];
+    const closer = CASUAL_EXAMPLE_CLOSERS[idx % CASUAL_EXAMPLE_CLOSERS.length];
 
     const segments: StoryNarrationSegment[] = [
       {
-        text: `Fungsi ke-${idx + 1}: ${cleanTitle}.`,
-        caption: `FUNGSI #${idx + 1}: ${cleanTitle.toUpperCase()}`,
+        text: `${opener} ${humanizeForIndonesianSpeech(cleanTitle)}.`,
+        caption: `#${idx + 1}: ${cleanTitle.toUpperCase()}`,
         lang: 'id',
         revealBeat: 0,
         sfx: 'pop',
       },
       {
-        text: shortExpl,
-        caption: shortExpl.toUpperCase(),
+        text: humanizeForIndonesianSpeech(shortenText(casualExpl, 130)),
+        caption: shortenText(casualExpl, 110).toUpperCase(),
         lang: 'id',
         revealBeat: 1,
         sfx: 'whoosh',
@@ -1266,7 +1328,7 @@ export function buildParticleStory(particle: ParticleGuideItem): VisualStoryDeck
         sfx: 'chime',
       });
       segments.push({
-        text: `Artinya: ${ex1.indonesian}.`,
+        text: `${closer} ${ex1.indonesian}.`,
         caption: `ARTINYA: "${ex1.indonesian.toUpperCase()}"`,
         lang: 'id',
         revealBeat: 3,
@@ -1284,11 +1346,15 @@ export function buildParticleStory(particle: ParticleGuideItem): VisualStoryDeck
         kicker: `Partikel 「${particle.particle}」 · ${usage.babRef}`,
         patternJp: cleanTitle,
         meaning: `Dipakai saat: ${cleanTitle}`,
-        formulaTokens: splitFormulaToTokens(usage.formula),
-        explanation: usage.explanation,
+        formulaTokens,
+        explanation: casualExpl,
         example: ex1,
         secondExample: ex2,
-        caution: idx === particle.usages.length - 1 ? particle.comparisonNote?.detail : undefined,
+        caution:
+          idx === particle.usages.length - 1 && particle.comparisonNote?.detail
+            ? casualizeIndonesianExplanation(particle.comparisonNote.detail)
+            : undefined,
+        showAbbrLegend: formulaTokens.some((tok) => hasGrammarAbbr(tok)),
       },
       segments,
     });
@@ -1308,18 +1374,18 @@ export function buildParticleStory(particle: ParticleGuideItem): VisualStoryDeck
       rows: particle.usages.map((u, idx) => ({
         rowLabel: `#${idx + 1}`,
         cells: [
-          { text: u.title.replace(/^\d+\.\s*/, ''), accent: ACCENTS[idx % 4] },
-          { text: shortenText(u.formula, 38) },
+          { text: humanizeGrammarNotation(u.title.replace(/^\d+\.\s*/, '')), accent: ACCENTS[idx % 4] },
+          { text: shortenText(humanizeGrammarNotation(u.formula), 40) },
         ],
       })),
       footerTip:
         particle.comparisonNote?.title ||
-        `Langsung uji pemahamanmu di Latihan Partikel Cloze (0-Kuota)!`,
+        `Yuk langsung tes pemahamanmu di Latihan Partikel Cloze (0-Kuota)!`,
     },
     segments: [
       {
-        text: `Itulah ${particle.usages.length} fungsi utama partikel ${particle.reading}. Langsung coba latihannya di Partikel Cloze ya!`,
-        caption: `${particle.usages.length} FUNGSI PARTIKEL 「${particle.particle}」 — SIAP COBA KUIS CLOZE!`,
+        text: `Sip! Itu tadi ${particle.usages.length} fungsi utama partikel ${particle.reading}. Habis ini langsung tes di Kuis Partikel Cloze ya biar makin mantap!`,
+        caption: `${particle.usages.length} FUNGSI PARTIKEL 「${particle.particle}」 — YUK COBA KUIS CLOZE!`,
         lang: 'id',
         revealBeat: 0,
         sfx: 'success',

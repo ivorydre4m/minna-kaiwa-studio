@@ -228,3 +228,72 @@ export async function speakJapanese(
     fallbackWebSpeech(clean, rate);
   }
 }
+
+export interface StoryAudioClip {
+  audioUrl: string;
+  provider: string;
+  wordTimings: { offsetMs: number; durationMs: number; text: string }[];
+}
+
+const storyAudioClientCache = new Map<string, Promise<StoryAudioClip | null>>();
+
+export function fetchStoryAudio(params: {
+  text: string;
+  lang: 'id' | 'ja';
+  gender: 'male' | 'female';
+}): Promise<StoryAudioClip | null> {
+  const clean = stripFurigana(params.text).trim();
+  if (!clean) return Promise.resolve(null);
+
+  const key = `${params.gender}::${params.lang}::${clean}`;
+  const existing = storyAudioClientCache.get(key);
+  if (existing) return existing;
+
+  const promise = (async (): Promise<StoryAudioClip | null> => {
+    try {
+      const apiKey = localStorage.getItem('minnakaiwa_api_key') || '';
+      const res = await fetch('/api/story-tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: clean,
+          lang: params.lang,
+          gender: params.gender,
+          apiKey,
+        }),
+      });
+      if (!res.ok) return null;
+      const data = (await res.json()) as {
+        audioBase64?: string;
+        mimeType?: string;
+        provider?: string;
+        wordTimings?: { offsetMs: number; durationMs: number; text: string }[];
+      };
+      if (!data.audioBase64) return null;
+
+      const binary = atob(data.audioBase64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      const blob = new Blob([bytes], { type: data.mimeType || 'audio/mpeg' });
+      const audioUrl = URL.createObjectURL(blob);
+
+      return {
+        audioUrl,
+        provider: data.provider || 'neural',
+        wordTimings: data.wordTimings || [],
+      };
+    } catch {
+      storyAudioClientCache.delete(key);
+      return null;
+    }
+  })();
+
+  if (storyAudioClientCache.size > 120) {
+    const oldest = storyAudioClientCache.keys().next().value;
+    if (oldest) storyAudioClientCache.delete(oldest);
+  }
+  storyAudioClientCache.set(key, promise);
+  return promise;
+}

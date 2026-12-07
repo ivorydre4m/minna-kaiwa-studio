@@ -29,7 +29,7 @@ import {
 } from '../data/visualStoryCompiler';
 import { playStorySfx } from '../services/storySfx';
 import { FuriganaText, stripFurigana } from './FuriganaText';
-import { speakJapanese } from '../services/api';
+import { fetchStoryAudio, speakJapanese } from '../services/api';
 
 interface VisualLessonPlayerModalProps {
   deck: VisualStoryDeck | null;
@@ -105,6 +105,10 @@ export const VisualLessonPlayerModal: React.FC<VisualLessonPlayerModalProps> = (
   const [isPlaying, setIsPlaying] = useState(true);
   const [isEnded, setIsEnded] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [voiceGender, setVoiceGender] = useState<'male' | 'female'>(() =>
+    localStorage.getItem('minnakaiwa_story_voice') === 'female' ? 'female' : 'male'
+  );
+  const [audioLoading, setAudioLoading] = useState(false);
   const [sfxEnabled, setSfxEnabled] = useState(true);
   const [showFurigana, setShowFurigana] = useState(true);
   const [speed, setSpeed] = useState<number>(1.0);
@@ -112,6 +116,7 @@ export const VisualLessonPlayerModal: React.FC<VisualLessonPlayerModalProps> = (
   const runIdRef = useRef(0);
   const timerRef = useRef<number | null>(null);
   const wordTimerRef = useRef<number | null>(null);
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
 
   const stopPlaybackAudio = useCallback(() => {
     runIdRef.current += 1;
@@ -123,9 +128,17 @@ export const VisualLessonPlayerModal: React.FC<VisualLessonPlayerModalProps> = (
       window.clearInterval(wordTimerRef.current);
       wordTimerRef.current = null;
     }
+    if (audioElRef.current) {
+      audioElRef.current.pause();
+      audioElRef.current.onended = null;
+      audioElRef.current.onerror = null;
+      audioElRef.current.ontimeupdate = null;
+      audioElRef.current = null;
+    }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
+    setAudioLoading(false);
   }, []);
 
   // Reset state whenever a new deck is opened
@@ -186,7 +199,23 @@ export const VisualLessonPlayerModal: React.FC<VisualLessonPlayerModalProps> = (
     }
   }, [deck, currentScene, segmentIdx, sceneIdx]);
 
-  // Core segment playback & synchronized karaoke subtitle engine
+  // Background prefetch of upcoming 2 segments so neural audio transitions have 0ms gap!
+  useEffect(() => {
+    if (!deck || !voiceEnabled) return;
+    const flatUpcoming: { text: string; lang: 'id' | 'ja' }[] = [];
+    for (let s = sceneIdx; s < deck.scenes.length && flatUpcoming.length < 3; s++) {
+      const startSeg = s === sceneIdx ? segmentIdx : 0;
+      const segs = deck.scenes[s].segments;
+      for (let g = startSeg; g < segs.length && flatUpcoming.length < 3; g++) {
+        flatUpcoming.push({ text: segs[g].text, lang: segs[g].lang });
+      }
+    }
+    flatUpcoming.forEach((item) => {
+      fetchStoryAudio({ text: item.text, lang: item.lang, gender: voiceGender });
+    });
+  }, [deck, sceneIdx, segmentIdx, voiceEnabled, voiceGender]);
+
+  // Core segment playback & millisecond-synced Neural Audio + karaoke subtitle engine
   useEffect(() => {
     stopPlaybackAudio();
     if (!deck || !currentScene || !currentSegment || !isPlaying || isEnded) {
@@ -202,23 +231,12 @@ export const VisualLessonPlayerModal: React.FC<VisualLessonPlayerModalProps> = (
 
     const words = currentSegment.caption.split(/\s+/).filter(Boolean);
     const wordCount = Math.max(1, words.length);
-    // Estimate natural speaking duration in ms
     const estimatedMs = Math.max(
-      2100,
-      Math.min(7500, Math.round(((wordCount * 360 + 700) / speed)))
+      2000,
+      Math.min(7200, Math.round((wordCount * 340 + 650) / speed))
     );
 
-    // Smooth word-by-word karaoke highlighter
     setActiveWordIdx(0);
-    const msPerWord = Math.max(160, Math.floor((estimatedMs * 0.85) / wordCount));
-    let wCursor = 0;
-    wordTimerRef.current = window.setInterval(() => {
-      if (runIdRef.current !== myRunId) return;
-      wCursor += 1;
-      if (wCursor < wordCount) {
-        setActiveWordIdx(wCursor);
-      }
-    }, msPerWord);
 
     const scheduleAdvance = (delayMs: number) => {
       if (runIdRef.current !== myRunId) return;
@@ -228,45 +246,127 @@ export const VisualLessonPlayerModal: React.FC<VisualLessonPlayerModalProps> = (
       }, delayMs);
     };
 
-    const canSpeak =
-      voiceEnabled && typeof window !== 'undefined' && 'speechSynthesis' in window;
+    const startFallbackWordTimer = (totalMs: number) => {
+      const msPerWord = Math.max(140, Math.floor((totalMs * 0.85) / wordCount));
+      let wCursor = 0;
+      wordTimerRef.current = window.setInterval(() => {
+        if (runIdRef.current !== myRunId) return;
+        wCursor += 1;
+        if (wCursor < wordCount) {
+          setActiveWordIdx(wCursor);
+        }
+      }, msPerWord);
+    };
 
-    if (!canSpeak) {
+    if (!voiceEnabled) {
+      startFallbackWordTimer(estimatedMs);
       scheduleAdvance(estimatedMs);
       return () => {
         stopPlaybackAudio();
       };
     }
 
-    try {
-      const utter = new SpeechSynthesisUtterance(currentSegment.text);
-      utter.lang = currentSegment.lang === 'ja' ? 'ja-JP' : 'id-ID';
-      utter.rate = Math.max(0.65, Math.min(1.4, currentSegment.lang === 'ja' ? speed * 0.94 : speed * 1.04));
-      const matchedVoice = pickVoice(currentSegment.lang);
-      if (matchedVoice) utter.voice = matchedVoice;
+    const playBrowserFallback = () => {
+      if (runIdRef.current !== myRunId) return;
+      startFallbackWordTimer(estimatedMs);
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+        scheduleAdvance(estimatedMs);
+        return;
+      }
+      try {
+        const utter = new SpeechSynthesisUtterance(currentSegment.text);
+        utter.lang = currentSegment.lang === 'ja' ? 'ja-JP' : 'id-ID';
+        utter.rate = Math.max(0.65, Math.min(1.4, speed));
+        const matchedVoice = pickVoice(currentSegment.lang);
+        if (matchedVoice) utter.voice = matchedVoice;
 
-      let settled = false;
-      const finish = (pauseAfter = 420) => {
-        if (settled || runIdRef.current !== myRunId) return;
-        settled = true;
-        setActiveWordIdx(wordCount - 1);
-        scheduleAdvance(pauseAfter);
-      };
+        let settled = false;
+        const finish = (pauseAfter = 380) => {
+          if (settled || runIdRef.current !== myRunId) return;
+          settled = true;
+          setActiveWordIdx(wordCount - 1);
+          scheduleAdvance(pauseAfter);
+        };
+        utter.onend = () => finish(380);
+        utter.onerror = () => finish(Math.min(estimatedMs, 2400));
+        timerRef.current = window.setTimeout(() => finish(200), estimatedMs + 4000);
+        window.speechSynthesis.speak(utter);
+      } catch {
+        scheduleAdvance(estimatedMs);
+      }
+    };
 
-      utter.onend = () => finish(460);
-      utter.onerror = () => finish(Math.min(estimatedMs, 2600));
+    // Tier 1: Natural Human Neural TTS (/api/story-tts -> Ardi/Gadis/Keita/Nanami)
+    let cancelled = false;
+    setAudioLoading(true);
+    fetchStoryAudio({
+      text: currentSegment.text,
+      lang: currentSegment.lang,
+      gender: voiceGender,
+    })
+      .then((clip) => {
+        if (cancelled || runIdRef.current !== myRunId) return;
+        setAudioLoading(false);
 
-      // Safety watchdog in case Chrome/Edge skips onend
-      timerRef.current = window.setTimeout(() => {
-        finish(200);
-      }, estimatedMs + 4200);
+        if (!clip) {
+          playBrowserFallback();
+          return;
+        }
 
-      window.speechSynthesis.speak(utter);
-    } catch {
-      scheduleAdvance(estimatedMs);
-    }
+        const audio = new Audio(clip.audioUrl);
+        audio.playbackRate = Math.max(0.75, Math.min(1.35, speed));
+        audioElRef.current = audio;
+
+        const timings = clip.wordTimings;
+        audio.ontimeupdate = () => {
+          if (runIdRef.current !== myRunId) return;
+          const nowMs = audio.currentTime * 1000;
+          if (timings.length >= 2) {
+            let tIdx = 0;
+            for (let i = 0; i < timings.length; i++) {
+              if (nowMs >= timings[i].offsetMs) tIdx = i;
+              else break;
+            }
+            const mapped = Math.min(
+              wordCount - 1,
+              Math.floor((tIdx / Math.max(1, timings.length - 1)) * (wordCount - 1))
+            );
+            setActiveWordIdx(mapped);
+          } else if (audio.duration && Number.isFinite(audio.duration) && audio.duration > 0) {
+            const ratio = Math.min(1, audio.currentTime / audio.duration);
+            setActiveWordIdx(Math.min(wordCount - 1, Math.floor(ratio * wordCount)));
+          }
+        };
+
+        let settled = false;
+        const done = () => {
+          if (settled || runIdRef.current !== myRunId) return;
+          settled = true;
+          setActiveWordIdx(wordCount - 1);
+          scheduleAdvance(360);
+        };
+
+        audio.onended = done;
+        audio.onerror = () => {
+          if (settled || runIdRef.current !== myRunId) return;
+          settled = true;
+          playBrowserFallback();
+        };
+
+        audio.play().catch(() => {
+          if (settled || runIdRef.current !== myRunId) return;
+          settled = true;
+          playBrowserFallback();
+        });
+      })
+      .catch(() => {
+        if (cancelled || runIdRef.current !== myRunId) return;
+        setAudioLoading(false);
+        playBrowserFallback();
+      });
 
     return () => {
+      cancelled = true;
       stopPlaybackAudio();
     };
   }, [
@@ -276,6 +376,7 @@ export const VisualLessonPlayerModal: React.FC<VisualLessonPlayerModalProps> = (
     isPlaying,
     isEnded,
     voiceEnabled,
+    voiceGender,
     sfxEnabled,
     speed,
     currentScene,
@@ -340,6 +441,18 @@ export const VisualLessonPlayerModal: React.FC<VisualLessonPlayerModalProps> = (
 
   const cycleSpeed = () => {
     setSpeed((s) => (s === 1.0 ? 1.2 : s === 1.2 ? 0.85 : 1.0));
+  };
+
+  const toggleVoiceGender = () => {
+    setVoiceGender((prev) => {
+      const next = prev === 'male' ? 'female' : 'male';
+      try {
+        localStorage.setItem('minnakaiwa_story_voice', next);
+      } catch {
+        // ignore
+      }
+      return next;
+    });
   };
 
   const stepNumbers = Array.from({ length: Math.min(deck.totalSteps, 6) }, (_, i) => i + 1);
@@ -581,13 +694,24 @@ export const VisualLessonPlayerModal: React.FC<VisualLessonPlayerModalProps> = (
             </button>
           </div>
 
-          {/* Center Counter */}
-          <span className="text-[11px] font-bold text-[#9FB2CC] tabular-nums">
+          {/* Center Counter + Neural Audio Status */}
+          <span className="text-[11px] font-bold text-[#9FB2CC] tabular-nums flex items-center gap-1.5">
+            {audioLoading && (
+              <span className="w-1.5 h-1.5 rounded-full bg-[#FACC15] animate-ping" />
+            )}
             {sceneIdx + 1} / {deck.scenes.length}
           </span>
 
-          {/* Right: Speed, Voice, SFX, Furigana */}
+          {/* Right: Voice Persona (Ardi/Gadis), Speed, Furigana, SFX, Mute */}
           <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={toggleVoiceGender}
+              className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-extrabold text-[#BCE7D2] cursor-pointer"
+              title="Ganti suara narator natural (Ardi cowok / Gadis cewek)"
+            >
+              {voiceGender === 'male' ? '🎙️ Ardi' : '🎙️ Gadis'}
+            </button>
             <button
               type="button"
               onClick={cycleSpeed}
@@ -1134,6 +1258,12 @@ const FormulaLessonRenderer: React.FC<{
             );
           })}
         </div>
+
+        {payload.showAbbrLegend && (
+          <p className="text-[10px] font-bold text-[#7E7668] pt-0.5">
+            KB = Kata Benda · KK = Kata Kerja · KS = Kata Sifat
+          </p>
+        )}
       </div>
 
       {/* Explanation Insight */}

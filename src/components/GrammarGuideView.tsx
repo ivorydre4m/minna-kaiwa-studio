@@ -28,6 +28,7 @@ import {
   buildSinglePatternStory,
   VisualStoryDeck,
 } from '../data/visualStoryCompiler';
+import { humanizeGrammarNotation } from '../utils/grammarTerms';
 
 interface GrammarGuideViewProps {
   apiKey: string;
@@ -418,7 +419,20 @@ export const GrammarGuideView: React.FC<GrammarGuideViewProps> = ({
                 <h3 className="font-serif-jp text-xl sm:text-2xl font-extrabold">
                   Bab {activeChapter.chapter}: {activeChapter.title}
                 </h3>
-                <p className="text-xs text-[#CBD6E6] mt-1">{activeChapter.summary}</p>
+                <p className="text-xs text-[#CBD6E6] mt-1">
+                  {humanizeGrammarNotation(activeChapter.summary)}
+                </p>
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-white/10 text-[#E5BD78]">
+                    KB = Kata Benda
+                  </span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-white/10 text-[#E5BD78]">
+                    KK = Kata Kerja
+                  </span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-white/10 text-[#E5BD78]">
+                    KS-i / KS-na = Kata Sifat
+                  </span>
+                </div>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
@@ -465,9 +479,14 @@ export const GrammarGuideView: React.FC<GrammarGuideViewProps> = ({
                       Pola {idx + 1} · Bab {activeChapter.chapter}
                     </span>
                     <h4 className="text-base sm:text-lg font-extrabold text-[#18263A] mt-0.5">
-                      <FuriganaText text={pat.pattern} showFurigana={showFurigana} />
+                      <FuriganaText
+                        text={humanizeGrammarNotation(pat.pattern)}
+                        showFurigana={showFurigana}
+                      />
                     </h4>
-                    <p className="text-xs font-bold text-[#3A6B54] mt-0.5">Arti: {pat.meaning}</p>
+                    <p className="text-xs font-bold text-[#3A6B54] mt-0.5">
+                      Arti: {humanizeGrammarNotation(pat.meaning)}
+                    </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button
@@ -498,19 +517,21 @@ export const GrammarGuideView: React.FC<GrammarGuideViewProps> = ({
                   <span className="block text-[10px] font-extrabold uppercase tracking-wider text-[#7E7668] mb-0.5">
                     Rumus / Sambungan (接続)
                   </span>
-                  <p className="text-xs font-bold text-[#18263A] font-jp">{pat.formula}</p>
+                  <p className="text-xs font-bold text-[#18263A] font-jp">
+                    {humanizeGrammarNotation(pat.formula)}
+                  </p>
                 </div>
 
                 {/* Detailed Explanation */}
                 <p className="text-xs sm:text-sm text-[#374151] leading-relaxed">
-                  {pat.explanation}
+                  {humanizeGrammarNotation(pat.explanation)}
                 </p>
 
                 {/* Optional Pitfall / Note */}
                 {pat.note && (
                   <div className="rounded-xl bg-[#F7F0E2] border border-[#E6D5B4] p-3 flex items-start gap-2 text-xs text-[#7A541C]">
                     <Lightbulb className="w-4 h-4 text-[#B6863E] shrink-0 mt-0.5" />
-                    <p>{pat.note}</p>
+                    <p>{humanizeGrammarNotation(pat.note)}</p>
                   </div>
                 )}
 
@@ -704,11 +725,13 @@ export const GrammarGuideView: React.FC<GrammarGuideViewProps> = ({
                   <span className="block text-[10px] font-extrabold uppercase tracking-wider text-[#7E7668]">
                     Rumus Pemakaian
                   </span>
-                  <p className="text-xs font-bold text-[#18263A] font-jp mt-0.5">{usage.formula}</p>
+                  <p className="text-xs font-bold text-[#18263A] font-jp mt-0.5">
+                    {humanizeGrammarNotation(usage.formula)}
+                  </p>
                 </div>
 
                 <p className="text-xs sm:text-sm text-[#374151] leading-relaxed">
-                  {usage.explanation}
+                  {humanizeGrammarNotation(usage.explanation)}
                 </p>
 
                 <div className="space-y-2 pt-1">

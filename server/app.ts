@@ -2,6 +2,7 @@ import dotenv from 'dotenv';
 import express from 'express';
 import cors from 'cors';
 import { GoogleGenAI, Modality, Type } from '@google/genai';
+import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 
 if (process.env.VERCEL !== '1') {
   dotenv.config({ override: true });
@@ -9,6 +10,15 @@ if (process.env.VERCEL !== '1') {
 
 export const app = express();
 const ttsCache = new Map<string, { mimeType: string; buffer: Buffer }>();
+const storyTtsCache = new Map<
+  string,
+  {
+    audioBase64: string;
+    mimeType: string;
+    provider: string;
+    wordTimings: { offsetMs: number; durationMs: number; text: string }[];
+  }
+>();
 
 app.use(cors());
 app.use(express.json({ limit: '2mb' }));
@@ -699,6 +709,184 @@ app.post('/api/tts', async (req, res) => {
     res.status(500).json({ error: message });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Gagal menghasilkan audio TTS.';
+    res.status(500).json({ error: message });
+  }
+});
+
+/**
+ * Natural human-like Neural TTS for Visual Story Animation Player (0 Gemini API quota!).
+ * Primary: Microsoft Edge Neural Voices (id-ID-ArdiNeural / id-ID-GadisNeural / ja-JP-KeitaNeural / ja-JP-NanamiNeural)
+ * with exact WordBoundary timestamps for millisecond-synced karaoke subtitles.
+ * Fallback: Gemini Neural TTS if Edge TTS is unreachable.
+ */
+app.post('/api/story-tts', async (req, res) => {
+  try {
+    const {
+      text,
+      lang = 'id',
+      gender = 'male',
+      apiKey,
+    } = req.body as {
+      text: string;
+      lang?: 'id' | 'ja';
+      gender?: 'male' | 'female';
+      apiKey?: string;
+    };
+
+    if (!text || !text.trim()) {
+      res.status(400).json({ error: 'Teks kosong.' });
+      return;
+    }
+
+    const cleanText = stripFuriganaServer(text.trim())
+      .replace(/[<>]/g, ' ')
+      .replace(/&/g, ' dan ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const voiceId =
+      lang === 'ja'
+        ? gender === 'female'
+          ? 'ja-JP-NanamiNeural'
+          : 'ja-JP-KeitaNeural'
+        : gender === 'female'
+        ? 'id-ID-GadisNeural'
+        : 'id-ID-ArdiNeural';
+
+    const cacheKey = `${voiceId}::${cleanText}`;
+    const cached = storyTtsCache.get(cacheKey);
+    if (cached) {
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.json(cached);
+      return;
+    }
+
+    // Tier 1: Edge Neural TTS (0 Gemini quota, natural human intonation + word timestamps)
+    try {
+      const tts = new MsEdgeTTS({ connectionTimeoutMs: 7000, synthesisTimeoutMs: 12000 });
+      try {
+        await tts.setMetadata(voiceId, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3, {
+          wordBoundaryEnabled: true,
+        });
+
+        // Slight +4% conversational tempo for Indonesian mentor feel
+        const prosody = lang === 'id' ? { rate: '+4%', pitch: '+1Hz' } : { rate: '+0%' };
+        const { audioStream, metadataStream } = tts.toStream(cleanText, prosody);
+
+        const audioChunks: Buffer[] = [];
+        const wordTimings: { offsetMs: number; durationMs: number; text: string }[] = [];
+
+        audioStream.on('data', (chunk: Buffer) => {
+          audioChunks.push(chunk);
+        });
+
+        metadataStream?.on('data', (raw: Buffer) => {
+          try {
+            const parsed = JSON.parse(raw.toString()) as {
+              Metadata?: {
+                Type?: string;
+                Data?: { Offset?: number; Duration?: number; text?: { Text?: string } };
+              }[];
+            };
+            for (const item of parsed.Metadata || []) {
+              if (item.Type === 'WordBoundary' && item.Data) {
+                wordTimings.push({
+                  offsetMs: Math.round((item.Data.Offset || 0) / 10000),
+                  durationMs: Math.round((item.Data.Duration || 0) / 10000),
+                  text: item.Data.text?.Text || '',
+                });
+              }
+            }
+          } catch {
+            // ignore malformed metadata chunk
+          }
+        });
+
+        await new Promise<void>((resolve, reject) => {
+          audioStream.on('end', () => resolve());
+          audioStream.on('error', (err) => reject(err));
+        });
+
+        const mp3Buf = Buffer.concat(audioChunks);
+        if (mp3Buf.length < 200) {
+          throw new Error('Audio Edge TTS terlalu pendek.');
+        }
+
+        const payload = {
+          audioBase64: mp3Buf.toString('base64'),
+          mimeType: 'audio/mpeg',
+          provider: `edge:${voiceId}`,
+          wordTimings,
+        };
+
+        if (storyTtsCache.size > 160) {
+          const oldest = storyTtsCache.keys().next().value;
+          if (oldest) storyTtsCache.delete(oldest);
+        }
+        storyTtsCache.set(cacheKey, payload);
+
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        res.json(payload);
+        return;
+      } finally {
+        tts.close();
+      }
+    } catch (edgeErr) {
+      console.warn('[story-tts] Edge Neural fallback:', edgeErr instanceof Error ? edgeErr.message : edgeErr);
+    }
+
+    // Tier 2: Gemini Neural TTS Fallback (if API key available)
+    const key = (apiKey && apiKey.trim()) || readEnvKey();
+    if (key) {
+      const ai = new GoogleGenAI({ apiKey: key });
+      const gemVoice = gender === 'female' ? 'Aoede' : 'Puck';
+      for (const ttsModel of TTS_FALLBACK_MODELS) {
+        try {
+          const response = await ai.models.generateContent({
+            model: ttsModel,
+            contents: cleanText,
+            config: {
+              responseModalities: [Modality.AUDIO],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName: gemVoice },
+                },
+              },
+            },
+          });
+          const inlineData = response.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+          if (!inlineData?.data) continue;
+
+          const rawBuffer = Buffer.from(inlineData.data, 'base64');
+          const rawMime = (inlineData.mimeType || 'audio/wav').toLowerCase();
+          let finalBuf: Buffer = rawBuffer;
+          let mimeType = 'audio/wav';
+          if (rawMime.includes('l16') || rawMime.includes('pcm')) {
+            const rateMatch = rawMime.match(/rate=(\d+)/);
+            const rate = rateMatch ? Number(rateMatch[1]) : 24000;
+            finalBuf = wrapPcmL16ToWav(rawBuffer, rate, 1);
+          } else if (rawMime.startsWith('audio/')) {
+            mimeType = rawMime;
+          }
+
+          const payload = {
+            audioBase64: finalBuf.toString('base64'),
+            mimeType,
+            provider: `gemini:${ttsModel}`,
+            wordTimings: [],
+          };
+          storyTtsCache.set(cacheKey, payload);
+          res.json(payload);
+          return;
+        } catch {
+          // try next model
+        }
+      }
+    }
+
+    res.status(503).json({ error: 'Neural TTS sementara tidak tersedia, gunakan suara browser.' });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Gagal membuat narasi audio.';
     res.status(500).json({ error: message });
   }
 });

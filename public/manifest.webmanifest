@@ -37,17 +37,20 @@
     {
       "name": "Studio Voice Kaiwa",
       "short_name": "Kaiwa",
-      "url": "/?tab=voice"
+      "url": "/?tab=voice",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "Latihan & 613 Kanji",
       "short_name": "Latihan",
-      "url": "/?tab=drills"
+      "url": "/?tab=drills",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "Bunpou & Animasi Visual",
       "short_name": "Bunpou",
-      "url": "/?tab=grammar"
+      "url": "/?tab=grammar",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

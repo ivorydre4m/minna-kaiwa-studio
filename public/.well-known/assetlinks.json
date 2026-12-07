@@ -3,9 +3,9 @@
     "relation": ["delegate_permission/common.handle_all_urls"],
     "target": {
       "namespace": "android_app",
-      "package_name": "com.minnakaiwa.studio.twa",
+      "package_name": "app.vercel.minna_kaiwa_studio.twa",
       "sha256_cert_fingerprints": [
-        "REPLACE_WITH_SHA256_FINGERPRINT_FROM_PWABUILDER"
+        "3B:46:D4:D5:70:AC:95:72:85:45:CC:A2:E3:FD:A6:75:C5:D1:4A:7F:9B:5C:D3:43:B5:A1:90:B4:8A:4A:F5:2B"
       ]
     }
   }
